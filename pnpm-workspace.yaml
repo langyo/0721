@@ -15,21 +15,16 @@ minimumReleaseAgeExclude:
   # This repo consumes hikari + the plana RPC client (kirino joins with
   # its wave).
   - '@celestia-island/hikari'
-  # Landing-handoff upgrade 0.55.494 -> 0.55.498 (same-day pick): the exact
-  # pin is what exempts the lock from the 24h window during the surgical
-  # upgrade. Prune once 0.55.498 is past the window.
-  - '@celestia-island/hikari@0.55.500' # prune after 2026-11-29
   # The RPC client's own first-party transport dep (release-age would
   # otherwise resolve its previous version after each publish).
   - '@celestia-island/tairitsu-transport'
-  # hikari's resolved version pulls these first-party runtime deps; both
-  # were first published same-day, so the exact-version pin is what
-  # exempts the lockfile verification pass (the bare hikari entry above
-  # does NOT cover its dependencies). The 24h windows closed
-  # 2026-11-22 ~15:49Z; the prune date carries a buffer so registry
-  # clock drift cannot break an install.
-  - '@celestia-island/tairitsu-host-client@0.1.0' # prune after 2026-11-24
-  - '@celestia-island/tairitsu-transport@0.2.0' # prune after 2026-11-24
+  # hikari's resolved version pulls these first-party runtime deps; the bare
+  # family entries above cover them (a scope-wide first-party exemption is
+  # what keeps the release-age gate from resolving a previous version right
+  # after each publish). The three per-version pins that used to live here
+  # carried explicit prune dates (2026-11-24 / 2026-11-29) and were removed
+  # after they lapsed — a stale exemption is a standing hole in the 24h
+  # supply-chain window, not harmless config.
 # Pin typescript to the 6.0 series across the whole workspace — TS 7 ships
 # a native Go compiler without the JS compiler API, which breaks vue-tsc.
 # The spec in package.json stays `~6.0`; this override is the single
