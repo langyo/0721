@@ -1,0 +1,9 @@
+# Version-track pins for `celestia-devtools verify-versions` (the trunk
+# Verify Versions workflow).
+
+[track]
+# The cargo line, pinned. With the baseline inferred from the root Cargo.toml,
+# a change to that one line agrees with its own baseline and the gate stays
+# green (workspace survey 2026-11-29, ledger L14352). A release that moves the
+# root version moves this pin in the same commit.
+cargo = "0.4.0"
