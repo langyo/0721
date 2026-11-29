@@ -15,7 +15,10 @@ import { themePresets, type ThemePreset } from "@celestia-island/hikari";
  * installs of the open-source tree.
  *
  * The palette samples the site's own brand surfaces: the deployment
- * candidate's sky/sea teal family on a pure white / near-black floor.
+ * candidate's sky/sea teal family on the family floor pairing — the
+ * softened off-white (rgb(246, 247, 249)) and off-black (rgb(21, 24, 29))
+ * pair, never the pure #FFFFFF / #000000 extremes. Surfaces keep their
+ * own slots; only the page floor moves.
  */
 const rgb = (r: number, g: number, b: number) => ({ r, g, b });
 
@@ -36,7 +39,7 @@ export const brandPresets: Record<string, ThemePreset> = {
       muted: rgb(148, 163, 184),
       border: rgb(255, 255, 255),
       focusedBorder: rgb(45, 212, 191),
-      background: rgb(4, 12, 16),      // near-black sea floor
+      background: rgb(21, 24, 29),     // softened dark floor (family pairing)
       surface: rgb(15, 32, 39),
       selectedBackground: rgb(19, 52, 54),
       selectedText: rgb(240, 253, 250),
@@ -56,7 +59,7 @@ export const brandPresets: Record<string, ThemePreset> = {
       muted: rgb(87, 104, 110),
       border: rgb(15, 23, 42),
       focusedBorder: rgb(13, 148, 136),
-      background: rgb(255, 255, 255),  // pure white floor
+      background: rgb(246, 247, 249),  // softened light floor (family pairing)
       surface: rgb(255, 255, 255),
       selectedBackground: rgb(204, 251, 241),
       selectedText: rgb(13, 55, 51),
