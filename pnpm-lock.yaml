@@ -14,7 +14,7 @@ importers:
   packages/webui:
     dependencies:
       '@celestia-island/hikari':
-        specifier: ^0.55.518
+        specifier: ^0.55
         version: 0.55.518(@types/three@0.185.4)(pinia@4.1.0(@vue/devtools-api@8.2.1)(typescript@6.0.3)(vue@3.5.46(typescript@6.0.3)))(three@0.185.1)(vue@3.5.46(typescript@6.0.3))
       '@celestia-island/plana-rpc-client':
         specifier: ^0.1

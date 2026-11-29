@@ -14,7 +14,7 @@
     "clean": "rm -rf ../../dist/webui"
   },
   "dependencies": {
-    "@celestia-island/hikari": "^0.55.518",
+    "@celestia-island/hikari": "^0.55",
     "@celestia-island/plana-rpc-client": "^0.1",
     "@vueuse/core": "^15",
     "lucide-vue-next": "^1",
