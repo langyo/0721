@@ -1,0 +1,15 @@
+# i0721 deployment configuration (ipfs variant).
+# Mount read-only into the container and point I0721_CONFIG at it.
+# Boot roots (database URL, JWT secret, listen address) stay in the compose
+# environment — they are credentials and endpoints, not file keys.
+
+[i0721]
+storage_backend = "ipfs"
+ipfs_api = "http://kubo:5001"
+
+# Optional overrides; unset keys fall back to the built-in defaults.
+# media_root = "/data/media"
+# static_dir = "/data/static"
+# upload_concurrency = "4"
+# cookie_secure = "auto"
+# log = "i0721_server=info,tower_http=warn"

@@ -1,0 +1,13 @@
+# i0721 deployment configuration (s3 variant).
+# Mount read-only into the container and point I0721_CONFIG at it.
+# The S3 credentials (endpoint / region / access key / secret key) are boot
+# roots and stay in the compose environment; the bucket NAME is a deployment
+# label and lives here. Values may be `age:v1:` ciphertext.
+
+[i0721]
+storage_backend = "s3"
+s3_bucket = "i0721-blobs"
+
+# Optional overrides; unset keys fall back to the built-in defaults.
+# media_root = "/data/media"
+# log = "i0721_server=info,tower_http=warn"
