@@ -51,7 +51,7 @@ backends and an MCP surface for AI agents.
 
 ## Storage backends
 
-The blob backend is selected at startup by `I0721_STORAGE_BACKEND`
+The blob backend is selected at startup by `i0721.storage_backend` in the configuration file (`I0721_CONFIG`, default `i0721.toml`)
 (`local` | `s3` | `ipfs`) — required for the first start that runs the
 bucket migration, and ignored afterwards. The migration registers one
 bootstrap bucket for the chosen backend and seats every file row in it;
@@ -64,7 +64,7 @@ management RPCs (`storage.buckets.*`, `storage.grants.set`,
 
 | Backend | Env | Notes |
 | --- | --- | --- |
-| `local` (default) | `I0721_MEDIA_ROOT` (default `data`) | Two directories: `media/` + `media-cache/` |
+| `local` (default) | `i0721.media_root` in the config file (default `data`) | Two directories: `media/` + `media-cache/` |
 | `s3` | `I0721_S3_ENDPOINT` `I0721_S3_BUCKET` `I0721_S3_REGION` `I0721_S3_ACCESS_KEY` `I0721_S3_SECRET_KEY` | Works with AWS S3, MinIO, R2. Endpoint present = path-style; absent = AWS. Keys: `media/{sha}` and `cache/{sha}.webp` |
 | `ipfs` | `I0721_IPFS_API` (e.g. `http://127.0.0.1:5001`) | kubo RPC. put = `/api/v0/add?pin=true` + MFS link; get = MFS read; delete = MFS rm + best-effort unpin |
 
@@ -80,7 +80,7 @@ Semantic differences:
   metadata database instead.
 
 **Backend switching**: there is none. Every read routes through the
-bucket each file row carries — changing `I0721_STORAGE_BACKEND` no
+bucket each file row carries — changing `i0721.storage_backend` no
 longer switches backends, because the variable is only consulted for
 the first start that runs the bucket migration and is ignored
 afterwards. Each row keeps its own bucket forever; rows whose
@@ -94,7 +94,7 @@ credentials in the bucket management surface.
 in cleartext — this is safe ONLY for internal-network MinIO (the
 compose example). Production deployments must use `https://`.
 
-`I0721_MEDIA_ROOT` has no effect when the backend is `s3` or `ipfs`
+`i0721.media_root` has no effect when the backend is `s3` or `ipfs`
 (it only configures the `local` backend's directory layout).
 
 ## Buckets, anonymous direct links and shares
@@ -230,19 +230,21 @@ required variable or an unparseable value refuses to start):
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
+> **部署参数已迁配置文件**：`i0721.storage_backend` / `i0721.media_root` / `i0721.static_dir` / `i0721.upload_concurrency` / `i0721.log` / `i0721.s3_bucket` / `i0721.ipfs_api` / `i0721.cookie_secure` 经 `I0721_CONFIG` 指向的 TOML 配置（示例见 `deploy/config/`）；下表的对应环境变量名已退役。
+
 | `I0721_DATABASE_URL` | required | PostgreSQL URL |
 | `JWT_SECRET` (container-side; compose sets it from `I0721_JWT_SECRET`) | required | HS256 secret for the transition-era tokens |
 | `I0721_LISTEN` | `0.0.0.0:8080` | HTTP bind address (keep the port unprivileged: the image runs as a non-root user) |
-| `I0721_STORAGE_BACKEND` | required once | blob backend selection: `local`, `s3` or `ipfs` — required for the first start that runs the bucket migration; ignored afterwards (see [Storage backends](#storage-backends)) |
-| `I0721_MEDIA_ROOT` | `data` | blob root (`media/` and `media-cache/` below it); consumed by the `local` backend only |
+| config `i0721.storage_backend` | required once | blob backend selection: `local`, `s3` or `ipfs` — required for the first start that runs the bucket migration; ignored afterwards (see [Storage backends](#storage-backends)) |
+| config `i0721.media_root` | `data` | blob root (`media/` and `media-cache/` below it); consumed by the `local` backend only |
 | `I0721_S3_ENDPOINT` | *(empty)* | S3-compatible endpoint (MinIO/R2; http only for internal networks). Empty = AWS |
-| `I0721_S3_BUCKET` / `I0721_S3_REGION` | required with `s3` | bucket name / region (`auto` works for MinIO) |
+| env `I0721_S3_REGION` + config `i0721.s3_bucket` | required with `s3` | bucket name / region (`auto` works for MinIO) |
 | `I0721_S3_ACCESS_KEY` / `I0721_S3_SECRET_KEY` | required with `s3` | credentials |
 | `I0721_IPFS_API` | required with `ipfs` | kubo RPC base URL (e.g. `http://127.0.0.1:5001`) |
 | `I0721_PUBLIC_ORIGIN` | — | the deployment's absolute https origin (OAuth redirect URIs, MCP share links); unset = Host-header derivation |
-| `I0721_STATIC_DIR` | `dist/webui` | web UI dist directory (dev mode; the default build embeds the dist). The SPA shell and the error landing's shell are read **once at startup** — a dist swapped in underneath a running process needs a restart |
-| `I0721_UPLOAD_CONCURRENCY` | `4` | concurrent upload-pipeline slots |
-| `I0721_LOG` | `i0721_server=info,tower_http=warn` | tracing filter |
+| config `i0721.static_dir` | `dist/webui` | web UI dist directory (dev mode; the default build embeds the dist). The SPA shell and the error landing's shell are read **once at startup** — a dist swapped in underneath a running process needs a restart |
+| config `i0721.upload_concurrency` | `4` | concurrent upload-pipeline slots |
+| config `i0721.log` | `i0721_server=info,tower_http=warn` | tracing filter |
 | `I0721_SEED_ADMIN_PASSWORD` | `admin` | first-boot admin password (empty user table only) |
 | `I0721_COOKIE_SECURE` | `auto` | session cookie `Secure` flag: `auto` (follow `X-Forwarded-Proto`), `always` (TLS edge that does not forward the scheme) or `never`; anything else refuses to start |
 | `I0721_TRUSTED_PROXIES` | *(empty)* | CIDR list whose `X-Forwarded-For` is honored for login throttling; empty = never trust the header |

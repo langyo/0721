@@ -2,7 +2,8 @@
 # Mount read-only into the container and point I0721_CONFIG at it.
 # The S3 credentials (endpoint / region / access key / secret key) are boot
 # roots and stay in the compose environment; the bucket NAME is a deployment
-# label and lives here. Values may be `age:v1:` ciphertext.
+# label and lives here. Values may be `kx:v1:` ciphertext (the family
+# envelope — see kirino-config).
 
 [i0721]
 storage_backend = "s3"

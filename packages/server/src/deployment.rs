@@ -169,14 +169,23 @@ mod tests {
 
     #[test]
     fn a_file_supplies_the_storage_knobs() {
+        // Every declared key gets a value here: a row dropped from the table
+        // would leave its setting unconfigurable (the load refuses the file
+        // as carrying an unknown key) — MUT:i0721-key-row-dropped reds this
+        // and the resolver boundary test together.
         let dir = scratch("file");
         let path = dir.join("i0721.toml");
         std::fs::write(
             &path,
             "[i0721]\n\
+             media_root = \"/data/media\"\n\
+             static_dir = \"/data/static\"\n\
+             upload_concurrency = \"8\"\n\
+             cookie_secure = \"always\"\n\
              storage_backend = \"ipfs\"\n\
              ipfs_api = \"http://kubo:5001\"\n\
-             upload_concurrency = \"8\"\n",
+             s3_bucket = \"i0721-blobs\"\n\
+             log = \"i0721_server=debug\"\n",
         )
         .expect("write");
         let store = ConfigStore::builder()
@@ -184,20 +193,22 @@ mod tests {
             .file(&path)
             .load()
             .expect("load");
-        assert_eq!(
-            store.plain("i0721.storage_backend").as_deref(),
-            Some("ipfs")
-        );
-        assert_eq!(
-            store.plain("i0721.ipfs_api").as_deref(),
-            Some("http://kubo:5001")
-        );
-        assert_eq!(
-            store.plain("i0721.upload_concurrency").as_deref(),
-            Some("8")
-        );
-        // An unset declared key falls to the Config's own default.
-        assert!(store.plain("i0721.media_root").is_none());
+        for (key, value) in [
+            ("i0721.media_root", "/data/media"),
+            ("i0721.static_dir", "/data/static"),
+            ("i0721.upload_concurrency", "8"),
+            ("i0721.cookie_secure", "always"),
+            ("i0721.storage_backend", "ipfs"),
+            ("i0721.ipfs_api", "http://kubo:5001"),
+            ("i0721.s3_bucket", "i0721-blobs"),
+            ("i0721.log", "i0721_server=debug"),
+        ] {
+            assert_eq!(
+                store.plain(key).as_deref(),
+                Some(value),
+                "{key} must resolve from the file"
+            );
+        }
     }
 
     #[test]
