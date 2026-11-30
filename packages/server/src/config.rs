@@ -167,8 +167,11 @@ impl Config {
     ///
     /// [`ConfigError`] when a required variable is missing or a set
     /// variable cannot be parsed.
+    /// The knobs as this process is deployed: declared keys come from the
+    /// configuration file (via the installed store), boot roots and the
+    /// DB-driven per-bucket credential names fall through to the environment.
     pub fn from_env() -> Result<Self, ConfigError> {
-        Self::from_env_with(|key| std::env::var(key).ok())
+        Self::from_env_with(crate::deployment::resolver())
     }
 
     /// Injection point so configuration mapping is testable without racing
