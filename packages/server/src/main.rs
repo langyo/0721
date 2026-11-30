@@ -13,6 +13,19 @@ use i0721_server::state::AppState;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // The configuration file (I0721_CONFIG) feeds the deployment knobs; a
+    // malformed or undecryptable file aborts startup instead of degrading.
+    // Absent file is fine — every knob falls back to its built-in default.
+    match i0721_server::deployment::load() {
+        Ok(store) => {
+            let _ = i0721_server::deployment::install(store);
+        }
+        Err(error) => {
+            eprintln!("i0721: configuration refused: {error}");
+            std::process::exit(78); // EX_CONFIG
+        }
+    }
+
     let mut config = Config::from_env()?;
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::new(&config.log_filter))
@@ -104,8 +117,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// host:port), read from the SAME env the legacy backend selection used.
 fn bootstrap_params_for(backend: &str, config: &Config) -> i0721_store::BootstrapBucketParams {
     let location = match backend {
-        "s3" => std::env::var("I0721_S3_BUCKET").unwrap_or_else(|_| "unknown".to_owned()),
-        "ipfs" => std::env::var("I0721_IPFS_API").unwrap_or_else(|_| "unknown".to_owned()),
+        "s3" => i0721_server::deployment::value("i0721.s3_bucket")
+            .unwrap_or_else(|| "unknown".to_owned()),
+        "ipfs" => i0721_server::deployment::value("i0721.ipfs_api")
+            .unwrap_or_else(|| "unknown".to_owned()),
         // local: the config's own media root (its default included).
         _ => config.media_root.display().to_string(),
     };

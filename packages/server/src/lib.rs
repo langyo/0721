@@ -13,6 +13,7 @@ pub mod blob_s3;
 pub mod blob_selection;
 pub mod bucket_acl;
 pub mod config;
+pub mod deployment;
 pub mod error;
 pub mod key_scopes;
 pub mod mcp;

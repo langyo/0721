@@ -13,6 +13,7 @@ name = "i0721-server"
 path = "src/main.rs"
 
 [dependencies]
+kirino-config = "^0.9"
 i0721-proto = { workspace = true }
 i0721-store = { workspace = true }
 
