@@ -65,8 +65,8 @@ management RPCs (`storage.buckets.*`, `storage.grants.set`,
 | Backend | Env | Notes |
 | --- | --- | --- |
 | `local` (default) | `i0721.media_root` in the config file (default `data`) | Two directories: `media/` + `media-cache/` |
-| `s3` | `I0721_S3_ENDPOINT` `I0721_S3_BUCKET` `I0721_S3_REGION` `I0721_S3_ACCESS_KEY` `I0721_S3_SECRET_KEY` | Works with AWS S3, MinIO, R2. Endpoint present = path-style; absent = AWS. Keys: `media/{sha}` and `cache/{sha}.webp` |
-| `ipfs` | `I0721_IPFS_API` (e.g. `http://127.0.0.1:5001`) | kubo RPC. put = `/api/v0/add?pin=true` + MFS link; get = MFS read; delete = MFS rm + best-effort unpin |
+| `s3` | `I0721_S3_ENDPOINT` `I0721_S3_REGION` `I0721_S3_ACCESS_KEY` `I0721_S3_SECRET_KEY` + config `i0721.s3_bucket` | Works with AWS S3, MinIO, R2. Endpoint present = path-style; absent = AWS. Keys: `media/{sha}` and `cache/{sha}.webp` |
+| `ipfs` | config `i0721.ipfs_api` (e.g. `http://127.0.0.1:5001`) | kubo RPC. put = `/api/v0/add?pin=true` + MFS link; get = MFS read; delete = MFS rm + best-effort unpin |
 
 Semantic differences:
 
@@ -240,13 +240,13 @@ required variable or an unparseable value refuses to start):
 | `I0721_S3_ENDPOINT` | *(empty)* | S3-compatible endpoint (MinIO/R2; http only for internal networks). Empty = AWS |
 | env `I0721_S3_REGION` + config `i0721.s3_bucket` | required with `s3` | bucket name / region (`auto` works for MinIO) |
 | `I0721_S3_ACCESS_KEY` / `I0721_S3_SECRET_KEY` | required with `s3` | credentials |
-| `I0721_IPFS_API` | required with `ipfs` | kubo RPC base URL (e.g. `http://127.0.0.1:5001`) |
+| config `i0721.ipfs_api` | required with `ipfs` | kubo RPC base URL (e.g. `http://127.0.0.1:5001`) |
 | `I0721_PUBLIC_ORIGIN` | — | the deployment's absolute https origin (OAuth redirect URIs, MCP share links); unset = Host-header derivation |
 | config `i0721.static_dir` | `dist/webui` | web UI dist directory (dev mode; the default build embeds the dist). The SPA shell and the error landing's shell are read **once at startup** — a dist swapped in underneath a running process needs a restart |
 | config `i0721.upload_concurrency` | `4` | concurrent upload-pipeline slots |
 | config `i0721.log` | `i0721_server=info,tower_http=warn` | tracing filter |
 | `I0721_SEED_ADMIN_PASSWORD` | `admin` | first-boot admin password (empty user table only) |
-| `I0721_COOKIE_SECURE` | `auto` | session cookie `Secure` flag: `auto` (follow `X-Forwarded-Proto`), `always` (TLS edge that does not forward the scheme) or `never`; anything else refuses to start |
+| config `i0721.cookie_secure` | `auto` | session cookie `Secure` flag: `auto` (follow `X-Forwarded-Proto`), `always` (TLS edge that does not forward the scheme) or `never`; anything else refuses to start |
 | `I0721_TRUSTED_PROXIES` | *(empty)* | CIDR list whose `X-Forwarded-For` is honored for login throttling; empty = never trust the header |
 
 The site configuration (the old `Config.toml`) lives in the `settings`
@@ -468,7 +468,7 @@ builds `dist/webui`, `just webui-test` runs vitest, `just webui-serve`
 previews the built dist. The server embeds that dist at compile time
 (feature `embedded-frontend`, on by default — build with
 `--no-default-features` for a pure-API dev loop; the on-disk dev lane
-then reads `I0721_STATIC_DIR`, default `dist/webui`).
+then reads config `i0721.static_dir`, default `dist/webui`).
 
 Either way the shell bytes are resolved **once, when the process boots**:
 `index.html` feeds both the `/` route and the error landing, and reading
