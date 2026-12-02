@@ -858,6 +858,7 @@ describe("LoginView sso return address", () => {
     // to the previous page". The router bounced this visitor to
     // /login?redirect=…; taking a provider must hand that address to the
     // server, or the sign-in lands on the SPA root.
+    // MUT:M6 — never appending return_to reddens this test.
     const { wrapper } = await mountSso({ redirect: SHARE_ADDRESS });
     expect(await navigateToProvider(wrapper)).toBe(
       `/api/v1/auth/oauth/gh?return_to=${SHARE_ADDRESS_ENCODED}`,
@@ -907,6 +908,7 @@ describe("LoginView sso return address", () => {
     // The router never writes the parameter twice; a link that does is not
     // the router's, and the query then reads as an array — which is no
     // address, whatever it contains.
+    // MUT:M11 — forwarding the first element of an array reddens this test.
     const { wrapper, router } = await mountSso({});
     await router.push({ path: "/login", query: { redirect: ["/files", "//evil.example/x"] } });
     await flushPromises();

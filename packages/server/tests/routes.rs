@@ -2326,6 +2326,8 @@ async fn oauth_second_login_is_idempotent() {
 /// the previous page". The start route parks the address the login page
 /// forwarded, and the finished sign-in lands THERE — path, query and all —
 /// instead of on the SPA root.
+/// MUT:M1 / MUT:M3 — either mutation (the address is not parked, or the sink
+/// ignores it) lands on `/` and reddens this test.
 #[tokio::test]
 async fn oauth_sign_in_returns_to_the_requested_path() {
     let (state, _stub, _base, _admin) = oauth_test_state_with_stub().await;
@@ -2450,10 +2452,12 @@ async fn oauth_return_address_in_awkward_query_shapes() {
     }
 }
 
-/// The address is PARKED on the attempt, server-side: it never travels
-/// through the browser leg — not in the authorize URL, not in a cookie —
-/// and so never reaches the provider. A visitor's destination is none of
-/// the identity provider's business.
+/// The address is PARKED on the attempt, server-side — it stays out of the
+/// browser leg (neither the authorize URL nor a cookie carries it) and so
+/// never reaches the provider. comment-gate-ok: structural pin — the test
+/// asserts the authorize URL and the cookies carry no return address; no
+/// mutation row applies
+/// A visitor's destination is none of the identity provider's business.
 #[tokio::test]
 async fn oauth_start_keeps_the_return_address_out_of_the_browser_leg() {
     let (state, _stub, base, _admin) = oauth_test_state_with_stub().await;
