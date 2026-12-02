@@ -49,6 +49,13 @@
 //! subject then goes through `find_or_create_user` and the ordinary session
 //! cookie is planted.
 //!
+//! The attempt also carries the return address the start route was asked
+//! for (`?return_to=<path>`): validated at the entrance, parked beside the
+//! PKCE pair, and checked once more where the `Location` is written — so a
+//! finished sign-in lands where the visitor was heading (the share link, the
+//! settings page) instead of always on the SPA root. An address that is not
+//! a same-origin absolute path is dropped, never answered with an error.
+//!
 //! ## OIDC discovery
 //!
 //! `oidc`-typed providers resolve their endpoints from
@@ -86,6 +93,7 @@ use kirino::auth::passport::oauth::{
     LoginAttemptStore as KirinoAttemptStore, ProviderIdentity, ProviderMetadata, RelayLogin,
     TokenBody,
 };
+use kirino::auth::relay::safe_return_path as kirino_safe_return_path;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -126,8 +134,19 @@ const OAUTH_STATE_MAX_AGE_SECS: u64 = 600;
 /// unauthenticated, so the store must not be an unbounded memory tap.
 const OAUTH_ATTEMPT_CAP: usize = 1024;
 
-/// Where a finished sign-in lands (the SPA root, as it always has).
+/// Where a finished sign-in lands when the browser named no return address,
+/// or named one this service refuses: the SPA root, as it always has.
 const OAUTH_LANDING: &str = "/";
+
+/// The query parameter carrying the return address on the start route (the
+/// family's spelling — kirino's relay mode defaults to the same name).
+const RETURN_TO_PARAM: &str = "return_to";
+
+/// Longest return address the start route accepts, in bytes of the
+/// normalised value. The address is parked on an in-flight attempt — the
+/// store is bounded, but every visitor can fill it — and is later written
+/// into a `Location` header, so it stays short.
+const RETURN_TO_MAX_LEN: usize = 512;
 
 /// Discovery caches.
 const DISCOVERY_TIMEOUT: StdDuration = StdDuration::from_secs(10);
@@ -977,10 +996,49 @@ pub async fn resolve_route(
 
 // ── the flow handlers ──────────────────────────────────────────────────
 
+/// Normalise the return address the start route was handed.
+///
+/// `Some(path)` for a same-origin absolute path (`/inbox`, `/a/b?x=1#y`),
+/// `None` for anything else — the caller lands on [`OAUTH_LANDING`]
+/// instead, never on an error. The rule is kirino's
+/// [`safe_return_path`](kirino_safe_return_path), which this service does
+/// not restate: exactly one leading slash (never `//host`, which is
+/// scheme-relative), no backslash (a browser reads it as a slash), no
+/// control or format characters (the value ends up in a `Location`
+/// header), and — because the allow-list here is empty — never an absolute
+/// URL. The address is carried exactly as given; this service adds one
+/// bound of its own, the length ([`RETURN_TO_MAX_LEN`]).
+///
+/// The result is what is parked on the attempt, and the only thing
+/// [`landing`] lets through to the browser afterwards.
+#[must_use]
+fn safe_return_to(raw: Option<&str>) -> Option<String> {
+    let path = kirino_safe_return_path(raw?, &[])?;
+    (path.len() <= RETURN_TO_MAX_LEN).then_some(path)
+}
+
+/// The `Location` of a finished sign-in: the attempt's return address while
+/// it still passes [`safe_return_to`], the SPA root otherwise.
+///
+/// Checked again HERE, at the sink, rather than trusted for having been
+/// checked when the attempt was parked: whatever reaches `Location` does so
+/// on the strength of this call alone. Kirino hands `return_to` back exactly
+/// as the host stored it ("validated by the host beforehand" — by us).
+#[must_use]
+fn landing(return_to: Option<&str>) -> String {
+    safe_return_to(return_to).unwrap_or_else(|| OAUTH_LANDING.to_owned())
+}
+
 /// `GET /api/v1/auth/oauth/{provider}` — the redirect entry.
+///
+/// `?return_to=<path>` names where the browser wants to land once the
+/// sign-in completes (the login page forwards the address the SPA router
+/// bounced it from). It is validated ([`safe_return_to`]) and parked on the
+/// attempt — it never travels through the browser leg or to the provider.
 pub async fn redirect(
     State(state): State<AppState>,
     Path(provider): Path<String>,
+    Query(params): Query<HashMap<String, String>>,
     headers: HeaderMap,
 ) -> Response {
     let providers = load_providers(&state).await;
@@ -1002,10 +1060,16 @@ pub async fn redirect(
     // top-level navigation). kirino refuses a callback that presents a
     // different binding — the login-CSRF gate.
     let binding = new_browser_binding();
+    // Where the browser asked to land afterwards. The start route is
+    // unauthenticated, so the address is validated the moment it is read:
+    // kirino parks whatever the host hands it and gives it back unchecked.
+    // An address that does not pass is not an error — the sign-in still
+    // happens and lands on the SPA root.
+    let return_to = safe_return_to(params.get(RETURN_TO_PARAM).map(String::as_str));
     let attempt = match kirino_begin_with_binding(
         state.oauth_attempts.as_ref(),
         route.metadata.provider.clone(),
-        None,
+        return_to,
         Some(binding.clone()),
         Duration::seconds(OAUTH_ATTEMPT_TTL_SECS),
     )
@@ -1109,7 +1173,8 @@ fn refusal_response(problem: CallbackProblem) -> Response {
 }
 
 /// The account half: resolve the subject, `find_or_create_user`, plant the
-/// ordinary session cookie, land on the SPA root.
+/// ordinary session cookie, and land where the attempt said to (the SPA
+/// root when it said nothing usable — see [`landing`]).
 async fn mint_session(
     state: &AppState,
     provider: &str,
@@ -1150,7 +1215,7 @@ async fn mint_session(
         StatusCode::FOUND,
         [
             (header::SET_COOKIE, cookie),
-            (header::LOCATION, OAUTH_LANDING.to_owned()),
+            (header::LOCATION, landing(relay.return_to.as_deref())),
         ],
         axum::Json(session),
     )
@@ -1808,6 +1873,138 @@ mod tests {
             Some(Role::Member),
             "`administrator` is a different string from `admin`"
         );
+    }
+
+    /// The truth table of `safe_return_to` — what the start route accepts as
+    /// a return address. Every refusal is its own case: each one closes a
+    /// different way off the origin or into a broken response, so a rule
+    /// that widens shows up as the row that flipped.
+    #[test]
+    fn safe_return_to_truth_table() {
+        // Accepted, exactly as given: path, query and fragment are all kept.
+        assert_eq!(safe_return_to(Some("/inbox")).as_deref(), Some("/inbox"));
+        assert_eq!(
+            safe_return_to(Some("/a/b?x=1#y")).as_deref(),
+            Some("/a/b?x=1#y")
+        );
+
+        // Absent, blank, and the bare root: nothing to return to.
+        assert_eq!(
+            safe_return_to(None),
+            None,
+            "an absent address means the SPA root"
+        );
+        assert_eq!(safe_return_to(Some("")), None);
+        assert_eq!(
+            safe_return_to(Some("/")),
+            None,
+            "the bare root IS the fallback — it needs no address"
+        );
+
+        // Off the origin, spelled as a path.
+        assert_eq!(
+            safe_return_to(Some("//evil.example/x")),
+            None,
+            "scheme-relative: two slashes name a host"
+        );
+        assert_eq!(
+            safe_return_to(Some("/\\evil")),
+            None,
+            "a leading backslash is a slash to a browser"
+        );
+        assert_eq!(
+            safe_return_to(Some("/a/\\evil")),
+            None,
+            "so is one anywhere else"
+        );
+
+        // Off the origin, spelled as a URL — including this deployment's
+        // own: the allow-list is empty, an address is a PATH or nothing.
+        assert_eq!(safe_return_to(Some("https://evil.example")), None);
+        assert_eq!(safe_return_to(Some("http://evil.example/inbox")), None);
+        assert_eq!(safe_return_to(Some("https://res.test/inbox")), None);
+        assert_eq!(safe_return_to(Some("javascript:alert(1)")), None);
+        assert_eq!(
+            safe_return_to(Some("inbox")),
+            None,
+            "a relative path is not an address the callback can land on"
+        );
+
+        // Refused by kirino's rule: a control character would end a header
+        // early, a format character would reshape how the path is displayed.
+        for raw in [
+            "/a\nb",
+            "/a\u{0}b",
+            "/a\u{7f}b",
+            "/a\u{2028}b",
+            "/a\u{202e}b",
+            "/a\u{feff}b",
+        ] {
+            assert_eq!(safe_return_to(Some(raw)), None, "{raw:?}");
+        }
+
+        // Admitted, and carried exactly as given: a non-ASCII path is a
+        // same-origin path like any other, and this service adds no rule of
+        // its own about it (kirino's rule has none). It reaches the
+        // `Location` header as the very bytes written here.
+        assert_eq!(
+            safe_return_to(Some("/文件")).as_deref(),
+            Some("/文件"),
+            "a non-ASCII path is not special-cased"
+        );
+    }
+
+    /// The length bound, on its boundary. It is measured on the NORMALISED
+    /// value (the one that is parked and later written out), not on what
+    /// the caller typed.
+    #[test]
+    fn safe_return_to_length_bound() {
+        let at_bound = format!("/{}", "a".repeat(RETURN_TO_MAX_LEN - 1));
+        assert_eq!(at_bound.len(), RETURN_TO_MAX_LEN);
+        assert_eq!(
+            safe_return_to(Some(&at_bound)).as_deref(),
+            Some(at_bound.as_str()),
+            "exactly the bound is accepted"
+        );
+
+        let over = format!("/{}", "a".repeat(RETURN_TO_MAX_LEN));
+        assert_eq!(over.len(), RETURN_TO_MAX_LEN + 1);
+        assert_eq!(
+            safe_return_to(Some(&over)),
+            None,
+            "one byte over the bound is refused"
+        );
+
+        // kirino trims the address first, so padding does not count.
+        let padded = format!("{at_bound}  ");
+        assert_eq!(padded.len(), RETURN_TO_MAX_LEN + 2);
+        assert_eq!(
+            safe_return_to(Some(&padded)).as_deref(),
+            Some(at_bound.as_str())
+        );
+    }
+
+    /// The sink. The first half is the feature; the second is what makes
+    /// checking at the sink worth its line — an address that reached the
+    /// attempt WITHOUT passing the entrance is refused here all the same,
+    /// and the sign-in still lands on the SPA root.
+    #[test]
+    fn landing_rechecks_the_address_at_the_sink() {
+        assert_eq!(
+            landing(Some("/s/share-me?download=1")),
+            "/s/share-me?download=1"
+        );
+        assert_eq!(landing(None), OAUTH_LANDING);
+        for refused in [
+            "//evil.example/x",
+            "/\\evil",
+            "https://evil.example",
+            "",
+            "/",
+            "inbox",
+        ] {
+            assert_eq!(landing(Some(refused)), OAUTH_LANDING, "{refused:?}");
+        }
     }
 
     #[test]
