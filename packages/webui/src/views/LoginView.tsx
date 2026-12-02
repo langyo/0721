@@ -4,6 +4,7 @@ import {
   HkStatusBar,
   hkCentralAuthMarkSrc,
   hkCentralAuthName,
+  hkIsSameOriginPath,
   hkProviderLabelIsId,
   useToast,
   type HkLoginChannel,
@@ -255,8 +256,26 @@ export default defineComponent({
       accountName.value = "";
     }
 
+    /** Where a provider sign-in comes back to: the address the SPA router
+     *  bounced the visitor from (`/login?redirect=<path>`), while it is a
+     *  same-origin path. The password lane hands the same query to
+     *  `router.push` (see `completeSignIn`); a provider leaves the page
+     *  entirely and comes back from the identity provider, so its return
+     *  address can only be carried by the SERVER — the start route parks it
+     *  on the attempt and the callback lands on it. `hkIsSameOriginPath` is
+     *  the family's predicate (kirino's rule, same on both sides): a foreign
+     *  URL is never forwarded, not even encoded. */
+    function returnTo(): string | null {
+      const redirect = route.query.redirect;
+      return typeof redirect === "string" && hkIsSameOriginPath(redirect) ? redirect : null;
+    }
+
     function signInWith(providerId: string): void {
-      window.location.href = `/api/v1/auth/oauth/${encodeURIComponent(providerId)}`;
+      const entry = `/api/v1/auth/oauth/${encodeURIComponent(providerId)}`;
+      const back = returnTo();
+      // Encoded ONCE here, decoded once by the server. An older server
+      // that does not know the parameter ignores it and lands on `/`.
+      window.location.href = back ? `${entry}?return_to=${encodeURIComponent(back)}` : entry;
     }
 
     function reportSignInFailure(err: unknown): void {

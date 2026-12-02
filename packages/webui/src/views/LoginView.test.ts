@@ -820,6 +820,103 @@ describe("LoginView redirect handling", () => {
   });
 });
 
+describe("LoginView sso return address", () => {
+  /** Mount the view on `/login` with `query`, offering exactly one
+   *  provider segment (the password lane off, so the segment is the first
+   *  channel). */
+  async function mountSso(query: Record<string, string>) {
+    loginMethodsMock.mockResolvedValue({
+      password: false,
+      providers: [{ id: "gh", display_name: "GitHub", type: "builtin:github", icon: null }],
+    });
+    const ctx = await mountView(query);
+    await flushPromises();
+    return ctx;
+  }
+
+  /** Take the provider's segment and return the page's one navigation. */
+  async function navigateToProvider(wrapper: Awaited<ReturnType<typeof mountSso>>["wrapper"]) {
+    const href = watchHref();
+    try {
+      wrapper.getComponent(HkLoginFlow).vm.$emit("sso-click", "gh");
+      await flushPromises();
+      expect(href.setter).toHaveBeenCalledTimes(1);
+      return href.setter.mock.calls[0]![0] as string;
+    } finally {
+      href.restore();
+    }
+  }
+
+  /** An address with everything an address can carry: its own query with
+   *  TWO parameters, and a fragment. Each of `&` and `#` would end the
+   *  `return_to` value early if it ever rode the entry unencoded. */
+  const SHARE_ADDRESS = "/shares?kind=image&page=2#top";
+  const SHARE_ADDRESS_ENCODED = "%2Fshares%3Fkind%3Dimage%26page%3D2%23top";
+
+  it("carries the login route's redirect onto the provider entry as return_to", async () => {
+    // The owner's report: "after confirming the login it never jumps back
+    // to the previous page". The router bounced this visitor to
+    // /login?redirect=…; taking a provider must hand that address to the
+    // server, or the sign-in lands on the SPA root.
+    // MUT:M6 — never appending return_to reddens this test.
+    const { wrapper } = await mountSso({ redirect: SHARE_ADDRESS });
+    expect(await navigateToProvider(wrapper)).toBe(
+      `/api/v1/auth/oauth/gh?return_to=${SHARE_ADDRESS_ENCODED}`,
+    );
+  });
+
+  it("encodes the address exactly once", async () => {
+    // The property behind the string above: what the server decodes is the
+    // ORIGINAL address, as ONE parameter. Not encoded, the address's own
+    // `&` would open a second parameter and its `#` would become the
+    // fragment; encoded twice, the server would decode a percent-escaped
+    // string instead of a path.
+    const { wrapper } = await mountSso({ redirect: SHARE_ADDRESS });
+    const target = new URL(await navigateToProvider(wrapper), "http://res.test");
+    expect(target.pathname).toBe("/api/v1/auth/oauth/gh");
+    expect(target.hash).toBe("");
+    expect([...target.searchParams.keys()]).toEqual(["return_to"]);
+    expect(target.searchParams.get("return_to")).toBe(SHARE_ADDRESS);
+  });
+
+  it("adds nothing to the entry when the login route carries no redirect", async () => {
+    // The link every pre-existing deployment gets: byte-identical to what
+    // it was before the parameter existed.
+    const { wrapper } = await mountSso({});
+    const target = await navigateToProvider(wrapper);
+    expect(target).toBe("/api/v1/auth/oauth/gh");
+    expect(target).not.toContain("return_to");
+  });
+
+  it.each([
+    ["a foreign URL", "https://evil.example/x"],
+    ["a scheme-relative URL", "//evil.example/x"],
+    ["a backslash, which a browser reads as a slash", "/\\evil"],
+    ["a bare root, which is where it lands anyway", "/"],
+    ["an empty value", ""],
+    ["a control character", "/files\n"],
+    ["a display-reshaping format character", "/files\u202e"],
+  ])("drops %s and keeps the entry bare", async (_why, redirect) => {
+    // A return address the server would refuse is not forwarded at all:
+    // the predicate is the family's, the same rule on both sides.
+    const { wrapper } = await mountSso({ redirect });
+    const target = await navigateToProvider(wrapper);
+    expect(target).toBe("/api/v1/auth/oauth/gh");
+  });
+
+  it("ignores a repeated redirect parameter", async () => {
+    // The router never writes the parameter twice; a link that does is not
+    // the router's, and the query then reads as an array — which is no
+    // address, whatever it contains.
+    // MUT:M11 — forwarding the first element of an array reddens this test.
+    const { wrapper, router } = await mountSso({});
+    await router.push({ path: "/login", query: { redirect: ["/files", "//evil.example/x"] } });
+    await flushPromises();
+    expect(router.currentRoute.value.query.redirect).toEqual(["/files", "//evil.example/x"]);
+    expect(await navigateToProvider(wrapper)).toBe("/api/v1/auth/oauth/gh");
+  });
+});
+
 describe("LoginView dead state (descriptor offers nothing)", () => {
   it("still opens the account funnel rather than a dead page", async () => {
     // The funnel is unconditional — it is what discovers whether the name

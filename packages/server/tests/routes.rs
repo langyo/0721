@@ -2055,13 +2055,15 @@ async fn browser_round(location: &str) -> String {
 #[derive(Clone)]
 struct SessionBody(Vec<u8>);
 
-/// One full OAuth round against the stub: redirect entry → browser
-/// authorize leg → callback. Returns the callback's response.
-async fn oauth_login_round(state: &AppState) -> axum::http::Response<Body> {
+/// One full OAuth round against the stub, entering the start route at
+/// `start` (its path, plus a query when the case needs one):
+/// redirect entry → browser authorize leg → callback. Returns the
+/// callback's response.
+async fn oauth_login_round_from(state: &AppState, start: &str) -> axum::http::Response<Body> {
     let redirect = app(state)
         .oneshot(
             Request::builder()
-                .uri("/api/v1/auth/oauth/stub")
+                .uri(start)
                 .header(header::HOST, "res.test")
                 .body(Body::empty())
                 .unwrap(),
@@ -2101,6 +2103,33 @@ async fn oauth_login_round(state: &AppState) -> axum::http::Response<Body> {
     let mut response = axum::http::Response::from_parts(parts, Body::empty());
     response.extensions_mut().insert(SessionBody(bytes));
     response
+}
+
+/// One full OAuth round against the stub with nothing on the start route's
+/// query (the shape every pre-existing case was written against).
+async fn oauth_login_round(state: &AppState) -> axum::http::Response<Body> {
+    oauth_login_round_from(state, "/api/v1/auth/oauth/stub").await
+}
+
+/// Every `Set-Cookie` header a response carries, in order.
+fn set_cookies(response: &axum::http::Response<Body>) -> Vec<String> {
+    response
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .map(|value| value.to_str().unwrap().to_owned())
+        .collect()
+}
+
+/// The `Location` a redirect response carries.
+fn location_of(response: &axum::http::Response<Body>) -> String {
+    response
+        .headers()
+        .get(header::LOCATION)
+        .expect("a redirect carries a Location")
+        .to_str()
+        .unwrap()
+        .to_owned()
 }
 
 #[tokio::test]
@@ -2288,6 +2317,183 @@ async fn oauth_second_login_is_idempotent() {
         state.store.count_users().await.unwrap(),
         users_after_first,
         "the same (provider, subject) never mints twice"
+    );
+}
+
+// ── the return address (`?return_to=`) ─────────────────────────────────
+
+/// The owner's report: "after confirming the login it never jumps back to
+/// the previous page". The start route parks the address the login page
+/// forwarded, and the finished sign-in lands THERE — path, query and all —
+/// instead of on the SPA root.
+/// MUT:M1 / MUT:M3 — either mutation (the address is not parked, or the sink
+/// ignores it) lands on `/` and reddens this test.
+#[tokio::test]
+async fn oauth_sign_in_returns_to_the_requested_path() {
+    let (state, _stub, _base, _admin) = oauth_test_state_with_stub().await;
+    let response = oauth_login_round_from(
+        &state,
+        "/api/v1/auth/oauth/stub?return_to=%2Fs%2Fshare-me%3Fdownload%3D1",
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::FOUND);
+    assert_eq!(
+        location_of(&response),
+        "/s/share-me?download=1",
+        "the sign-in lands where the visitor was heading"
+    );
+    // The landing is the ONLY thing that differs from the plain round: the
+    // session cookie is planted beside it under the same attribute
+    // contract, and the binding cookie is still cleared.
+    let cookies = set_cookies(&response);
+    let session = cookies
+        .iter()
+        .find(|cookie| cookie.starts_with("i0721-token="))
+        .expect("the OAuth login still plants the session cookie");
+    assert!(session.contains("HttpOnly"), "{session}");
+    assert!(session.contains("SameSite=Lax"), "{session}");
+    assert!(
+        cookies
+            .iter()
+            .any(|cookie| cookie.starts_with("i0721-oauth-state=;")),
+        "the binding cookie is cleared alongside: {cookies:?}"
+    );
+}
+
+/// An address that is not a same-origin absolute path is DROPPED, not
+/// answered with an error: the sign-in still completes and lands on the SPA
+/// root. One FULL round per row, so each spelling is refused by the route as
+/// a whole — the validator in isolation is pinned by its own unit test, this
+/// is the claim that the route actually consults it.
+#[tokio::test]
+async fn oauth_sign_in_drops_a_return_address_that_leaves_the_origin() {
+    let (state, _stub, _base, _admin) = oauth_test_state_with_stub().await;
+    let over_long = format!("/{}", "a".repeat(600));
+    let refused: [(&str, &str); 6] = [
+        (
+            "//evil.example/x",
+            "scheme-relative: two slashes name a host",
+        ),
+        ("/%5Cevil", "a backslash, which a browser reads as a slash"),
+        ("https%3A%2F%2Fevil.example", "an absolute URL"),
+        ("", "empty"),
+        ("/", "the bare root"),
+        (&over_long, "over the length bound"),
+    ];
+    for (raw, why) in refused {
+        let response =
+            oauth_login_round_from(&state, &format!("/api/v1/auth/oauth/stub?return_to={raw}"))
+                .await;
+        assert_eq!(response.status(), StatusCode::FOUND, "{why} ({raw:?})");
+        assert_eq!(
+            location_of(&response),
+            "/",
+            "{why} — the sign-in lands on the SPA root"
+        );
+        assert!(
+            set_cookies(&response)
+                .iter()
+                .any(|cookie| cookie.starts_with("i0721-token=")),
+            "{why}: the sign-in itself still completes"
+        );
+    }
+}
+
+/// The query shapes a real link can take beyond one clean value. None of
+/// them is an error (the start route gained a query reader, and a request
+/// that used to work must not start failing), and none of them lands the
+/// browser off the SPA's origin. `Location` is compared as BYTES: one row
+/// carries a non-ASCII address, which `HeaderValue::to_str` refuses to read.
+#[tokio::test]
+async fn oauth_return_address_in_awkward_query_shapes() {
+    const START: &str = "/api/v1/auth/oauth/stub";
+    let (state, _stub, _base, _admin) = oauth_test_state_with_stub().await;
+    let cases: [(&str, &str, &str); 6] = [
+        (
+            "?return_to=%2Finbox&return_to=%2F%2Fevil.example%2Fx",
+            "/",
+            "the parameter twice: the value the parser KEEPS (the last) is the one refused",
+        ),
+        (
+            "?return_to=%2F%2Fevil.example%2Fx&return_to=%2Finbox",
+            "/inbox",
+            "the parameter twice, the other way round: the kept value passes",
+        ),
+        (
+            "?return_to",
+            "/",
+            "the bare name, without `=`, is an empty address",
+        ),
+        (
+            "?return_to=%2Finbox&theme=dark",
+            "/inbox",
+            "other parameters are nobody's business",
+        ),
+        (
+            "?return_to=/100%zz",
+            "/100%zz",
+            "a cut-short escape is decoded leniently, then validated like any path",
+        ),
+        (
+            "?return_to=%2Fcaf%C3%A9",
+            "/café",
+            "a non-ASCII path is same-origin like any other and is carried as given",
+        ),
+    ];
+    for (query, expected, why) in cases {
+        let response = oauth_login_round_from(&state, &format!("{START}{query}")).await;
+        assert_eq!(response.status(), StatusCode::FOUND, "{why}");
+        let location = response
+            .headers()
+            .get(header::LOCATION)
+            .expect("a redirect carries a Location");
+        assert_eq!(location.as_bytes(), expected.as_bytes(), "{why}");
+    }
+}
+
+/// The address is PARKED on the attempt, server-side — it stays out of the
+/// browser leg (neither the authorize URL nor a cookie carries it) and so
+/// never reaches the provider. comment-gate-ok: structural pin — the test
+/// asserts the authorize URL and the cookies carry no return address; no
+/// mutation row applies
+/// A visitor's destination is none of the identity provider's business.
+#[tokio::test]
+async fn oauth_start_keeps_the_return_address_out_of_the_browser_leg() {
+    let (state, _stub, base, _admin) = oauth_test_state_with_stub().await;
+    let redirect = app(&state)
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/auth/oauth/stub?return_to=%2Fs%2Fprivate-marker")
+                .header(header::HOST, "res.test")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(redirect.status(), StatusCode::FOUND);
+
+    let authorize = location_of(&redirect);
+    assert!(
+        authorize.starts_with(base.as_str()) && authorize.contains("/oauth/authorize?"),
+        "it is the authorize URL: {authorize}"
+    );
+    assert!(
+        !authorize.contains("private-marker") && !authorize.contains("return_to"),
+        "the address must not ride the browser leg: {authorize}"
+    );
+
+    let cookies = set_cookies(&redirect);
+    assert_eq!(
+        cookies.len(),
+        1,
+        "exactly one cookie is planted: {cookies:?}"
+    );
+    assert!(cookies[0].starts_with("i0721-oauth-state="));
+    assert!(
+        !cookies[0].contains("private-marker"),
+        "nor a cookie: {}",
+        cookies[0]
     );
 }
 
