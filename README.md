@@ -346,7 +346,7 @@ and `?token=` stay open for non-browser clients, tried in that order:
 **Transport**: the webui prefers the WebSocket (heartbeat + latency);
 the HTTP POST fallback on the same method map rides the session cookie.
 The WS upgrade carries a ONE-TIME admission ticket in its `?token=`
-slot: minted by `POST /api/v1/auth/ws-ticket` (≤30 s, user-bound),
+slot: minted by `POST /api/auth/ws-ticket` (≤30 s, user-bound),
 consumed by the opening itself, worth exactly one socket — a leaked
 ticket has bounded value, and the session JWT never rides a URL.
 (Declared deviation: the credential extractor exists twice —
@@ -361,11 +361,11 @@ deferred-ops disabled (this instance serves no `ops.*`).
 **REST whitelist**:
 
 - `GET /api/health` — probe / container healthcheck
-- `POST /api/v1/auth/login` — password login; plants the `i0721-token` httpOnly cookie (the body carries NO token)
-- `POST /api/v1/auth/refresh` — cookie rotation (Set-Cookie needs HTTP, so refresh lives here, not on the RPC table)
-- `POST /api/v1/auth/logout` — expires the cookie and supersedes all outstanding tokens
-- `POST /api/v1/auth/ws-ticket` — mints the one-time WebSocket admission ticket
-- `POST /api/v1/files` — multipart `file` upload (binary + progress events; optional `?name=`)
+- `POST /api/auth/login` — password login; plants the `i0721-token` httpOnly cookie (the body carries NO token)
+- `POST /api/auth/refresh` — cookie rotation (Set-Cookie needs HTTP, so refresh lives here, not on the RPC table)
+- `POST /api/auth/logout` — expires the cookie and supersedes all outstanding tokens
+- `POST /api/auth/ws-ticket` — mints the one-time WebSocket admission ticket
+- `POST /api/files` — multipart `file` upload (binary + progress events; optional `?name=`)
 - `GET /media/{key}[?thumbnail=true]` — the public path legacy image links depend on (referrer allow-list honored). Access is judged by the file row's BUCKET: a bucket with `anonymous_read = TRUE` serves anyone (200 or 404 — an anonymous request never distinguishes availability); otherwise a signed-in caller whose bucket grants `Read` still gets 200, a visible-but-unreadable bucket answers 403, and an unusable bucket answers 503. Cache directives follow the same predicate: anonymous-readable 2xx responses carry `public, max-age=31536000, immutable`, everything else is `no-store` (private 2xx) or `no-store` (all failures)
 - `GET /api/mcp/sse` — the MCP stream handshake, authenticated by an `Authorization: Bearer i0721-…` API key (minted on the API keys page or via `keys.create`). The session cookie is deliberately NOT accepted here: an agent carries the key, not a browser session, and a cookie-authenticated stream would let any page a signed-in browser visits open one
 - `POST /api/mcp/message?sessionId=…` — one JSON-RPC frame for that stream; the session id comes from the stream's first `endpoint` frame, and the response is pushed back over the stream, so the POST itself only answers 202

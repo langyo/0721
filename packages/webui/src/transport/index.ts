@@ -10,7 +10,7 @@ import { RpcClient } from "@celestia-island/plana-rpc-client";
  *   latency). The family's client only ATTEMPTS the upgrade when its
  *   token getter answers non-null — and a session JWT must never ride
  *   a URL. The reconciliation is the chest ws-bridge pattern: a
- *   ONE-TIME admission ticket (minted by `POST /api/v1/auth/ws-ticket`,
+ *   ONE-TIME admission ticket (minted by `POST /api/auth/ws-ticket`,
  *   ≤30 s, user-bound, consumed by the opening itself) occupies the
  *   `?token=` slot. A leaked ticket is worth exactly one socket
  *   opening inside half a minute — bounded by construction.
@@ -45,7 +45,7 @@ export function rpcGetToken(): string | null {
 /** Fetch a fresh admission ticket (the cookie authenticates the mint). */
 export async function refreshWsTicket(): Promise<void> {
   try {
-    const response = await fetch("/api/v1/auth/ws-ticket", {
+    const response = await fetch("/api/auth/ws-ticket", {
       method: "POST",
       credentials: "same-origin",
     });

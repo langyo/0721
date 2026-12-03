@@ -1,13 +1,21 @@
-//! The slim `/api/v1` whitelist: everything else moved to the RPC lane
+//! The slim `/api` whitelist: everything else moved to the RPC lane
 //! (`crate::rpc`). What stays is what cannot or should not ride a
 //! JSON control lane: the session lifecycle (login plants the httpOnly
 //! cookie, refresh rotates it, logout expires it — Set-Cookie needs
 //! HTTP headers a WS method cannot carry) and the multipart binary
 //! upload.
 //!
-//! The OAuth pair is the one exception to the version segment: its two
-//! URLs are configured INTO the identity provider, so they carry no API
-//! version ([`oauth_router`]).
+//! No route here carries an API version segment. A protocol version
+//! belongs to the conversation, not to the address (user ruling
+//! 2026-12-03): the address is a contract other people's links and
+//! registrations point at, so it does not move when we revise the
+//! wire format. The versioned `/api/v1/...` addresses these eight
+//! routes used to answer on survive as a transition alias in
+//! `crate::routes` — the same handlers, no second behaviour — until
+//! every stored link and every client has been migrated.
+//!
+//! The OAuth pair was never part of this whitelist and is unchanged:
+//! it lives on [`oauth_router`] (see `crate::routes` for its mount).
 
 pub mod auth;
 pub mod files;
@@ -21,10 +29,15 @@ use axum::Router;
 
 use crate::state::AppState;
 
-/// Mount the v1 whitelist (stateless: the caller applies the state).
+/// The whitelist's routes, relative to the `/api` prefix `crate::routes`
+/// mounts them under (stateless: the caller applies the state).
+///
+/// Nothing in this tree names a version segment: the caller mounts the
+/// SAME tree twice — once canonical, once as the transition alias — so
+/// the two prefixes cannot drift into different handlers.
 ///
 /// The OAuth pair is deliberately NOT here: it lives on
-/// [`oauth_router`], outside the version segment.
+/// [`oauth_router`], beside this tree under `/api/auth/oauth`.
 pub fn router() -> Router<AppState> {
     let files_api = Router::new().route("/", post(files::upload));
     Router::new()

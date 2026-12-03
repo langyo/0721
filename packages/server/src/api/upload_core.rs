@@ -1,6 +1,6 @@
 //! The shared upload core — the ONE chain every byte lane runs.
 //!
-//! Both `POST /api/v1/files` (multipart, [`crate::api::files`]) and the
+//! Both `POST /api/files` (multipart, [`crate::api::files`]) and the
 //! MCP `upload_file` tool ([`crate::mcp`]) funnel through
 //! [`run_upload`], in this order:
 //!

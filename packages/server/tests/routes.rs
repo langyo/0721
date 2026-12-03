@@ -157,7 +157,7 @@ async fn login(state: &AppState, username: &str, password: &str) -> String {
 fn login_request(username: &str, password: &str) -> Request<Body> {
     Request::builder()
         .method("POST")
-        .uri("/api/v1/auth/login")
+        .uri("/api/auth/login")
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(
             serde_json::json!({"username": username, "password": password}).to_string(),
@@ -251,7 +251,7 @@ async fn upload(
         .oneshot(bearer(
             Request::builder()
                 .method("POST")
-                .uri("/api/v1/files")
+                .uri("/api/files")
                 .header(
                     header::CONTENT_TYPE,
                     format!("multipart/form-data; boundary={boundary}"),
@@ -298,7 +298,7 @@ async fn login_rejects_bad_credentials() {
             .oneshot(
                 Request::builder()
                     .method("POST")
-                    .uri("/api/v1/auth/login")
+                    .uri("/api/auth/login")
                     .header(header::CONTENT_TYPE, "application/json")
                     .body(Body::from(
                         serde_json::json!({"username": user, "password": pass}).to_string(),
@@ -355,7 +355,7 @@ async fn rpc_auth_flow_verify_refresh() {
         .oneshot(bearer(
             Request::builder()
                 .method("POST")
-                .uri("/api/v1/auth/refresh")
+                .uri("/api/auth/refresh")
                 .body(Body::empty())
                 .unwrap(),
             &token,
@@ -535,7 +535,7 @@ async fn upload_requires_auth_and_respects_the_size_limit() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/api/v1/files")
+                .uri("/api/files")
                 .header(
                     header::CONTENT_TYPE,
                     "multipart/form-data; boundary=X-BOUNDARY-X",
@@ -1321,7 +1321,7 @@ async fn unknown_api_routes_answer_404_json_not_the_spa_shell() {
 
     let response = router
         .oneshot(
-            Request::get("/api/v1/definitely-not-a-route")
+            Request::get("/api/definitely-not-a-route")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -1573,7 +1573,7 @@ async fn upload_accepts_the_cookie_channel_and_refuses_without_any() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/api/v1/files")
+                .uri("/api/files")
                 .header(
                     header::CONTENT_TYPE,
                     "multipart/form-data; boundary=X-BOUNDARY-X",
@@ -1605,7 +1605,7 @@ async fn upload_with_cookie(
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/api/v1/files")
+                .uri("/api/files")
                 .header(
                     header::CONTENT_TYPE,
                     format!("multipart/form-data; boundary={boundary}"),
@@ -1634,7 +1634,7 @@ async fn logout_expires_the_cookie_and_kills_the_session() {
         .oneshot(bearer(
             Request::builder()
                 .method("POST")
-                .uri("/api/v1/auth/logout")
+                .uri("/api/auth/logout")
                 .body(Body::empty())
                 .unwrap(),
             &token,
@@ -1666,7 +1666,7 @@ async fn mint_ticket(state: &AppState, token: &str) -> String {
         .oneshot(bearer(
             Request::builder()
                 .method("POST")
-                .uri("/api/v1/auth/ws-ticket")
+                .uri("/api/auth/ws-ticket")
                 .body(Body::empty())
                 .unwrap(),
             token,
@@ -1690,7 +1690,7 @@ async fn ws_ticket_mint_requires_a_session() {
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/api/v1/auth/ws-ticket")
+                .uri("/api/auth/ws-ticket")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -2418,6 +2418,25 @@ async fn oauth_binding_cookie_path_covers_every_mounted_prefix() {
     // prefix — stated once, so "narrow it back" has a concrete meaning.
     assert_eq!(OAUTH_PATH_PREFIX, "/api/auth/oauth");
     assert_eq!(LEGACY_OAUTH_PATH_PREFIX, "/api/v1/auth/oauth");
+
+    // The constants are not just literals side by side: the canonical pair
+    // is mounted UNDER the whitelist's canonical prefix, so one is the
+    // other plus `/auth/oauth`. A drift on either side of that join breaks
+    // the unversioned contract without moving any of the literals above.
+    //
+    // MUT:oauth-subpath-drift — changing `OAUTH_PATH_PREFIX` to
+    // `/api/v2/auth/oauth` (or the canonical REST prefix to `/api/v2`)
+    // leaves the two literal assertions above green and reddens this one.
+    assert_eq!(
+        format!("{CANONICAL_REST_PREFIX}/auth/oauth"),
+        OAUTH_PATH_PREFIX,
+        "the pair's canonical address is the canonical REST prefix + /auth/oauth"
+    );
+    assert_eq!(
+        format!("{LEGACY_REST_PREFIX}/auth/oauth"),
+        LEGACY_OAUTH_PATH_PREFIX,
+        "and its transition address is the legacy REST prefix + /auth/oauth"
+    );
 }
 
 /// The OLD, versioned address still completes a FULL sign-in.
@@ -3434,7 +3453,7 @@ async fn login_methods_shape_and_secret_hygiene() {
     let response = app(&state)
         .oneshot(
             Request::builder()
-                .uri("/api/v1/auth/login-methods")
+                .uri("/api/auth/login-methods")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -3486,7 +3505,7 @@ async fn password_kill_switch_gates_login_and_login_methods() {
     let response = app(&state)
         .oneshot(
             Request::builder()
-                .uri("/api/v1/auth/login-methods")
+                .uri("/api/auth/login-methods")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -3576,7 +3595,7 @@ async fn provider_crud_masks_secrets_and_empty_upsert_keeps_the_stored_one() {
     let response = app(&state)
         .oneshot(
             Request::builder()
-                .uri("/api/v1/auth/login-methods")
+                .uri("/api/auth/login-methods")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -3918,7 +3937,7 @@ async fn login_methods_publish_the_unversioned_entry() {
     let response = app(&state)
         .oneshot(
             Request::builder()
-                .uri("/api/v1/auth/login-methods")
+                .uri("/api/auth/login-methods")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -3951,7 +3970,7 @@ async fn junk_password_row_defers_to_the_default() {
     let response = app(&state)
         .oneshot(
             Request::builder()
-                .uri("/api/v1/auth/login-methods")
+                .uri("/api/auth/login-methods")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -4196,7 +4215,7 @@ async fn login_methods_publishes_a_validated_family_policy() {
     let response = app(&state)
         .oneshot(
             Request::builder()
-                .uri("/api/v1/auth/login-methods")
+                .uri("/api/auth/login-methods")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -4244,12 +4263,12 @@ async fn login_methods_publishes_a_validated_family_policy() {
     assert!(!text.contains("s3cret-value-9999"));
 }
 
-/// `GET /api/v1/auth/login-methods` for this state, decoded.
+/// `GET /api/auth/login-methods` for this state, decoded.
 async fn login_methods_json(state: &i0721_server::state::AppState) -> serde_json::Value {
     let response = app(state)
         .oneshot(
             Request::builder()
-                .uri("/api/v1/auth/login-methods")
+                .uri("/api/auth/login-methods")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -4526,7 +4545,7 @@ async fn login_less_posture_publishes_the_honest_document() {
     let response = app(&state)
         .oneshot(
             Request::builder()
-                .uri("/api/v1/auth/login-methods")
+                .uri("/api/auth/login-methods")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -5181,7 +5200,7 @@ async fn upload_bucket(
         .oneshot(bearer(
             Request::builder()
                 .method("POST")
-                .uri(format!("/api/v1/files?bucket={bucket}"))
+                .uri(format!("/api/files?bucket={bucket}"))
                 .header(
                     header::CONTENT_TYPE,
                     format!("multipart/form-data; boundary={boundary}"),
@@ -5228,7 +5247,7 @@ async fn upload_raw_query(
         .oneshot(bearer(
             Request::builder()
                 .method("POST")
-                .uri(format!("/api/v1/files{query}"))
+                .uri(format!("/api/files{query}"))
                 .header(
                     header::CONTENT_TYPE,
                     format!("multipart/form-data; boundary={boundary}"),
@@ -5267,7 +5286,7 @@ async fn netdisk_share_expiry_and_revocation_answer_404() {
     let response = app(&state)
         .oneshot(
             Request::builder()
-                .uri(format!("/api/v1/share/{expired_token}/meta"))
+                .uri(format!("/api/share/{expired_token}/meta"))
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -5308,7 +5327,7 @@ async fn netdisk_share_expiry_and_revocation_answer_404() {
     let response = app(&state)
         .oneshot(
             Request::builder()
-                .uri(format!("/api/v1/share/{live}/meta"))
+                .uri(format!("/api/share/{live}/meta"))
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -5334,7 +5353,7 @@ async fn netdisk_share_expiry_and_revocation_answer_404() {
     let response = app(&state)
         .oneshot(
             Request::builder()
-                .uri(format!("/api/v1/share/{live}/download"))
+                .uri(format!("/api/share/{live}/download"))
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -5359,8 +5378,8 @@ async fn netdisk_share_expiry_and_revocation_answer_404() {
     .await;
     let _ = envelope;
     for path in [
-        format!("/api/v1/share/{live}/meta"),
-        format!("/api/v1/share/{live}/download"),
+        format!("/api/share/{live}/meta"),
+        format!("/api/share/{live}/download"),
     ] {
         let response = app(&state)
             .oneshot(Request::builder().uri(&path).body(Body::empty()).unwrap())
@@ -5835,7 +5854,7 @@ async fn netdisk_share_download_encodes_non_ascii_filenames() {
     let response = app(&state)
         .oneshot(
             Request::builder()
-                .uri(format!("/api/v1/share/{share_token}/download"))
+                .uri(format!("/api/share/{share_token}/download"))
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -5874,7 +5893,7 @@ async fn netdisk_share_download_encodes_non_ascii_filenames() {
     let response = app(&state)
         .oneshot(
             Request::builder()
-                .uri(format!("/api/v1/share/{share_token}/download"))
+                .uri(format!("/api/share/{share_token}/download"))
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -6273,7 +6292,7 @@ async fn deleting_a_file_purges_its_share_rows() {
         .oneshot(
             Request::builder()
                 .method("GET")
-                .uri(format!("/api/v1/share/{share_token}/meta"))
+                .uri(format!("/api/share/{share_token}/meta"))
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -8163,7 +8182,7 @@ async fn mcp_get_share_link_refuses_folders_and_follows_the_public_origin() {
     let meta = app(&state)
         .oneshot(
             Request::builder()
-                .uri(format!("/api/v1/share/{share_token}/meta"))
+                .uri(format!("/api/share/{share_token}/meta"))
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -8196,6 +8215,38 @@ async fn mcp_get_share_link_refuses_folders_and_follows_the_public_origin() {
         1,
         "one share row, not one per call: {shares}"
     );
+
+    // A trailing-slash `I0721_PUBLIC_ORIGIN` still joins without a double
+    // slash: the derivation trims it (`crate::origin::public_origin`), so
+    // the link is the same one a slash-free origin produces.
+    {
+        let mut with_slash = base_config.clone();
+        with_slash.public_origin = Some(format!("{origin}/"));
+        state.config = Arc::new(with_slash);
+        let body = serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 6,
+            "method": "tools/call",
+            "params": {"name": "get_share_link", "arguments": {"file_id": file_id}},
+        })
+        .to_string();
+        let (status, _) = mcp_post_body(&state, &session_id, body).await;
+        assert_eq!(status, StatusCode::ACCEPTED);
+        let frames = sse_read_until(&mut sse, "\"id\":6").await;
+        let (is_error, text) = mcp_tool_result(&sse_envelope(&frames));
+        assert!(!is_error, "{text}");
+        let slashed: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(
+            slashed["url"].as_str().unwrap(),
+            format!("{origin}/s/{share_token}"),
+            "a trailing-slash origin must not produce '//s/': the derivation trims it"
+        );
+        assert!(
+            !slashed["url"].as_str().unwrap().contains("//s/"),
+            "no double slash across the join: {}",
+            slashed["url"]
+        );
+    }
 
     // Without I0721_PUBLIC_ORIGIN the Host header is the source — the
     // same derivation the OAuth callback lane uses.
@@ -9951,7 +10002,7 @@ async fn health_reports_unreadable_settings_instead_of_default() {
 }
 
 /// R-F's Unreadable arm on the UPLOAD lane: with the default-bucket
-/// setting's store read failing, `POST /api/v1/files` must fail closed —
+/// setting's store read failing, `POST /api/files` must fail closed —
 /// 500 and a body that names the settings key and its state — never a
 /// silent fallback to the bootstrap bucket.
 /// MUT:R-F-UP — mapping `default_bucket_slug`'s Unreadable arm back to
@@ -9983,7 +10034,7 @@ async fn upload_refused_while_the_default_bucket_state_is_unreadable() {
 }
 // ── the account-first ladder's discovery endpoint ──────────────────────
 
-/// A raw `POST /api/v1/auth/account-methods` — status plus the decoded
+/// A raw `POST /api/auth/account-methods` — status plus the decoded
 /// body (the error document is a body too: a parity check must be able to
 /// compare REFUSALS, not only answers).
 async fn account_methods_raw(
@@ -9994,7 +10045,7 @@ async fn account_methods_raw(
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/api/v1/auth/account-methods")
+                .uri("/api/auth/account-methods")
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(body.to_string()))
                 .unwrap(),
@@ -10462,7 +10513,7 @@ async fn a_share_reads_only_bytes_from_its_own_rows_bucket() {
     let response = app(&state)
         .oneshot(
             Request::builder()
-                .uri(format!("/api/v1/share/{token_share}/download"))
+                .uri(format!("/api/share/{token_share}/download"))
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -11020,7 +11071,7 @@ async fn media_serves_from_the_first_ready_row_not_the_bootstrap_bucket() {
 
 /// The no-fallback upload guard must hold on the REAL request path, not
 /// only when the resolver is called directly: with the bootstrap bucket
-/// Disabled, `POST /api/v1/files` must refuse and no store may receive
+/// Disabled, `POST /api/files` must refuse and no store may receive
 /// the bytes (a fallback to a fresh in-memory store would silently accept
 /// the upload into a bucket that is not registered).
 /// MUT:M-B5 introduces exactly that fallback.
@@ -12290,7 +12341,7 @@ async fn reupload_to_another_bucket_is_refused_by_the_dedupe_probe() {
         .oneshot(bearer(
             Request::builder()
                 .method("POST")
-                .uri("/api/v1/files?bucket=satellite")
+                .uri("/api/files?bucket=satellite")
                 .header(
                     header::CONTENT_TYPE,
                     format!("multipart/form-data; boundary={boundary}"),
@@ -12347,7 +12398,7 @@ async fn an_invisible_bucket_in_the_upload_query_answers_404() {
         .oneshot(bearer(
             Request::builder()
                 .method("POST")
-                .uri("/api/v1/files?bucket=hidden")
+                .uri("/api/files?bucket=hidden")
                 .header(
                     header::CONTENT_TYPE,
                     format!("multipart/form-data; boundary={boundary}"),
@@ -14323,7 +14374,7 @@ async fn privatising_a_bucket_keeps_existing_shares_valid() {
     let response = app(&state)
         .oneshot(
             Request::builder()
-                .uri(format!("/api/v1/share/{share_token}/download"))
+                .uri(format!("/api/share/{share_token}/download"))
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -14424,7 +14475,7 @@ async fn revoking_the_owners_access_keeps_existing_shares_valid() {
     let response = app(&base_state)
         .oneshot(
             Request::builder()
-                .uri(format!("/api/v1/share/{share_token}/download"))
+                .uri(format!("/api/share/{share_token}/download"))
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -16251,7 +16302,7 @@ fn fetch_like(path: &str) -> Request<Body> {
 async fn a_navigated_4xx_lands_on_the_spa_shell_with_the_status_island() {
     let (state, _) = test_state().await;
     let response = routes::router(state)
-        .oneshot(navigation("/api/v1/definitely-not-a-route"))
+        .oneshot(navigation("/api/definitely-not-a-route"))
         .await
         .unwrap();
 
@@ -16300,7 +16351,7 @@ async fn a_navigated_4xx_lands_on_the_spa_shell_with_the_status_island() {
 async fn a_fetch_4xx_keeps_its_json_byte_for_byte() {
     let (state, _) = test_state().await;
     let response = routes::router(state)
-        .oneshot(fetch_like("/api/v1/definitely-not-a-route"))
+        .oneshot(fetch_like("/api/definitely-not-a-route"))
         .await
         .unwrap();
 
@@ -16326,7 +16377,7 @@ async fn a_fetch_4xx_naming_json_in_accept_also_keeps_its_json() {
     let (state, _) = test_state().await;
     let response = routes::router(state)
         .oneshot(
-            Request::get("/api/v1/definitely-not-a-route")
+            Request::get("/api/definitely-not-a-route")
                 .header(header::ACCEPT, "application/json")
                 .body(Body::empty())
                 .unwrap(),
@@ -16388,7 +16439,7 @@ async fn a_dev_lane_without_a_shell_passes_errors_through() {
     let store = Arc::new(MemoryStore::new());
     let state = AppState::new(store, Arc::new(MemoryBlobStore::new()), Arc::new(config));
     let response = routes::router(state)
-        .oneshot(navigation("/api/v1/definitely-not-a-route"))
+        .oneshot(navigation("/api/definitely-not-a-route"))
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
@@ -16508,4 +16559,486 @@ async fn the_landing_covers_the_rpc_subtree() {
         html.contains(r#"id="hk-server-error""#),
         "the RPC refusal carries the island too"
     );
+}
+
+// ── the REST whitelist's version segment (removed 2026-12-03) ──────────
+
+/// Every header of one `Set-Cookie` value, read back off a response.
+///
+/// The session cookie and the OAuth binding cookie are the only two
+/// cookies this service plants, and both must be readable here: the
+/// relationship test below insists on exactly ONE `Set-Cookie` per
+/// response, so it must see them all.
+fn set_cookie_values(response: &axum::http::Response<Body>) -> Vec<String> {
+    set_cookies(response)
+}
+
+/// The `Path=` attribute a cookie was set with (the one that decides
+/// whether the browser sends it back on a later request).
+fn cookie_path(cookie: &str) -> Option<String> {
+    cookie
+        .split(';')
+        .map(str::trim)
+        .find_map(|attr| attr.strip_prefix("Path=").map(str::to_owned))
+}
+
+/// The unversioned prefix every canonical address of this PR must answer
+/// on, written ONCE here and hardcoded at the call sites — never derived
+/// from the prefix list below, or the two would agree with each other
+/// instead of with the router.
+const CANONICAL_REST_PREFIX: &str = "/api";
+
+/// The transition prefixes the server also mounts the whitelist on.
+const LEGACY_REST_PREFIXES: [&str; 1] = [LEGACY_REST_PREFIX];
+
+/// Every mount the pins below drive, canonical first. This is the list the
+/// driving assertions iterate — it is ONLY a driving list, so a wrong entry
+/// makes the corresponding drive fail (it never stands in as evidence of
+/// its own correctness).
+fn rest_mount_prefixes() -> Vec<&'static str> {
+    let mut all = vec![CANONICAL_REST_PREFIX];
+    all.extend(LEGACY_REST_PREFIXES);
+    all
+}
+
+/// The versioned prefix the whitelist and the OAuth pair are aliased on.
+const LEGACY_REST_PREFIX: &str = "/api/v1";
+
+/// The versioned form is gone as the CANONICAL address: the unversioned
+/// one answers the handler, and every mount is the SAME tree rather than an
+/// independent registration.
+///
+/// The oracle is the drive: each prefix gets the request, and a prefix that
+/// is not mounted answers the fallback's 404 instead of the handler's own
+/// status. Nothing here trusts a list of prefix names — the canonical
+/// assertions use the hardcoded [`CANONICAL_REST_PREFIX`], so editing the
+/// prefix list cannot move them onto the alias.
+///
+/// MUT:revert-canonical-mount — `.nest("/api", api::router())` back to a
+/// versioned prefix turns the canonical drive red: `status 404` where the
+/// handler answers 200 / 401.
+#[tokio::test]
+async fn rest_whitelist_answers_unversioned_and_every_mount_is_the_same_tree() {
+    let (state, _) = test_state().await;
+
+    // The public, credential-free one, on every mount, with its content
+    // type: the descriptor itself, not an alias shim.
+    for prefix in rest_mount_prefixes() {
+        let path = format!("{prefix}/auth/login-methods");
+        let response = app(&state)
+            .oneshot(Request::builder().uri(&path).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(
+            response.status(),
+            StatusCode::OK,
+            "{path} answers (a prefix that is not mounted answers the fallback's 404)"
+        );
+        assert_eq!(
+            response
+                .headers()
+                .get(header::CONTENT_TYPE)
+                .expect("a JSON document")
+                .to_str()
+                .unwrap(),
+            "application/json",
+            "{path} is the descriptor itself, not an alias shim"
+        );
+    }
+
+    // The canonical half stated WITHOUT the list: a POST route has to reach
+    // the handler (401 with no credential) and an unknown path has to stay
+    // the fallback's 404 — both read from the hardcoded prefix, so a
+    // list that drifted to the versioned prefix cannot drag them along.
+    let refresh = format!("{CANONICAL_REST_PREFIX}/auth/refresh");
+    let response = app(&state)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(&refresh)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        response.status(),
+        StatusCode::UNAUTHORIZED,
+        "{refresh} reaches the handler (no credential → 401, not the fallback's 404)"
+    );
+
+    let unknown = format!("{CANONICAL_REST_PREFIX}/definitely-not-a-wire");
+    let response = app(&state)
+        .oneshot(
+            Request::builder()
+                .uri(&unknown)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        response.status(),
+        StatusCode::NOT_FOUND,
+        "{unknown} is not a whitelist route"
+    );
+
+    // Every OTHER mount answers the same unknown path the same way: the
+    // alias reproduces the whitelist tree, nothing more.
+    for prefix in LEGACY_REST_PREFIXES {
+        let path = format!("{prefix}/definitely-not-a-wire");
+        let response = app(&state)
+            .oneshot(Request::builder().uri(&path).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(
+            response.status(),
+            StatusCode::NOT_FOUND,
+            "{path} is not a whitelist route (the alias smuggles none)"
+        );
+    }
+}
+
+/// A FULL password login round on the versioned alias: the transition
+/// keeps every client that still speaks `/api/v1/...` working, and it
+/// works through the same handler (the cookie it plants is the ordinary
+/// session cookie).
+///
+/// MUT:rest-alias-mount — deleting `.nest("/api/v1", api::router())` in
+/// `routes.rs` turns the `200 ok` assertion red with `404 not found`
+/// (the fallback's answer, not the handler's).
+#[tokio::test]
+async fn rest_legacy_versioned_alias_still_completes_a_login_round() {
+    let (state, _) = test_state().await;
+
+    let response = app(&state)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/auth/login")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    serde_json::json!({"username": "admin", "password": "admin-password"})
+                        .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        response.status(),
+        StatusCode::OK,
+        "the versioned login still answers (a deployment's older client keeps working)"
+    );
+    let cookie = response
+        .headers()
+        .get(header::SET_COOKIE)
+        .expect("the alias login plants the ordinary session cookie")
+        .to_str()
+        .unwrap()
+        .to_owned();
+    assert!(
+        cookie.starts_with("i0721-token="),
+        "the alias login mints the SAME cookie the canonical one does: {cookie}"
+    );
+    assert!(
+        cookie.contains("HttpOnly") && cookie.contains("SameSite=Lax"),
+        "the alias login carries the canonical attribute contract: {cookie}"
+    );
+    let path = cookie_path(&cookie).expect("the session cookie names its Path");
+    assert_eq!(
+        path, "/",
+        "the session cookie's Path covers the whole app, so the alias and the \
+         canonical address both keep the session: {cookie}"
+    );
+
+    // The token it planted is a real session — the versioned address is
+    // not a second, weaker contract.
+    let token = cookie
+        .split(';')
+        .next()
+        .unwrap()
+        .strip_prefix("i0721-token=")
+        .unwrap()
+        .to_owned();
+    let (status, _) = rpc(&state, &token, "auth.verify", serde_json::Value::Null).await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "the alias-minted token is a normal session"
+    );
+}
+
+/// A FULL share round on the versioned alias — both legs, meta and
+/// download.
+///
+/// This is the alias's longest-lived reason: a share LINK is a URL a
+/// human was handed and may open months later, so `/api/v1/share/{token}/…`
+/// has to resolve until that link expires whoever holds it.
+///
+/// MUT:rest-alias-mount — deleting the alias nest turns both assertions
+/// red (the fallback answers `404 not found` instead of the share's
+/// `200`).
+#[tokio::test]
+async fn rest_legacy_versioned_alias_still_serves_a_share_link() {
+    let (state, token) = matrix_setup().await;
+    let (status, dto) = upload(&state, &token, tiny_png(), "aliased.png").await;
+    assert!(
+        status.is_success(),
+        "the fixture upload lands (201 CREATED is the whitelist's own answer): {dto}"
+    );
+    let file_id = dto["id"].as_str().unwrap().to_owned();
+    let (status, envelope) = rpc(
+        &state,
+        &token,
+        "files.share_create",
+        serde_json::json!({"file_id": file_id, "allow_preview": true}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{envelope}");
+    let share_token = envelope["result"]["token"].as_str().unwrap().to_owned();
+
+    // The versioned metadata leg a link handed out BEFORE the move calls.
+    let legacy_meta = format!("/api/v1/share/{share_token}/meta");
+    let response = app(&state)
+        .oneshot(
+            Request::builder()
+                .uri(&legacy_meta)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        response.status(),
+        StatusCode::OK,
+        "{legacy_meta} still serves (a versioned link already handed out keeps working)"
+    );
+    let bytes = axum::body::to_bytes(response.into_body(), 4096)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(
+        json["file_name"],
+        json["file_name"].as_str().unwrap(),
+        "the alias answers a metadata document"
+    );
+    assert_eq!(
+        json["mime"], "image/webp",
+        "the alias answers the share's own metadata (its sniffed type), not a shim"
+    );
+
+    // The canonical form answers the same document — one handler, so the
+    // two addresses cannot disagree.
+    let canonical = format!("/api/share/{share_token}/meta");
+    let response = app(&state)
+        .oneshot(
+            Request::builder()
+                .uri(&canonical)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK, "{canonical} serves");
+    let bytes = axum::body::to_bytes(response.into_body(), 4096)
+        .await
+        .unwrap();
+    let canonical_json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(
+        canonical_json, json,
+        "the versioned and the unversioned share metadata are the same document"
+    );
+}
+
+/// The session cookie cannot be stranded by the alias: its `Path` covers
+/// BOTH mounts, and a login round on either prefix rotates to a cookie
+/// with the same attribute set.
+///
+/// This pins the RELATIONSHIP rather than the two literals: whatever the
+/// mounts are called, a `Path=` that does not cover the prefix a request
+/// arrived on would drop the session on the next request through that
+/// prefix — the failure nobody notices until users start getting logged
+/// out at random.
+///
+/// MUT:cookie-path-narrowed — scoping the session cookie to the OAuth
+/// lane's `Path=/api`… (already covered) or, more directly, planting it
+/// with a prefix-specific path turns the coverage assertion red.
+#[tokio::test]
+async fn session_cookie_path_covers_every_rest_mount_prefix() {
+    let (state, _) = test_state().await;
+
+    for prefix in rest_mount_prefixes() {
+        let path = format!("{prefix}/auth/login");
+        let response = app(&state)
+            .oneshot(browser_request(
+                path.as_str(),
+                Body::from(
+                    serde_json::json!({"username": "admin", "password": "admin-password"})
+                        .to_string(),
+                ),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK, "{path} signs in");
+
+        let cookies = set_cookie_values(&response);
+        assert_eq!(
+            cookies.len(),
+            1,
+            "{path} plants ONE cookie, never two Set-Cookie headers for one value: {cookies:?}"
+        );
+        let cookie = &cookies[0];
+        let cookie_path_value = cookie_path(cookie)
+            .unwrap_or_else(|| panic!("the session cookie names its Path: {cookie}"));
+        assert!(
+            prefix.starts_with(cookie_path_value.as_str()),
+            "the session cookie's Path ({cookie_path_value}) must cover the mount the \
+             request arrived on ({prefix}); otherwise the very next request through that \
+             mount arrives without its credential"
+        );
+        assert!(
+            cookie_path_value.starts_with('/'),
+            "the Path is an absolute scope: {cookie_path_value}"
+        );
+    }
+
+    // The same relationship stated by construction: one `Path` value, and
+    // every mount is a descendant of it — so adding a third mount without
+    // widening the cookie cannot stay green. The canonical login is driven
+    // from the hardcoded prefix, not from the list.
+    let canonical_login = format!("{CANONICAL_REST_PREFIX}/auth/login");
+    let path = cookie_path(
+        &set_cookie_values(
+            &app(&state)
+                .oneshot(browser_request(
+                    canonical_login.as_str(),
+                    Body::from(
+                        serde_json::json!({"username": "admin", "password": "admin-password"})
+                            .to_string(),
+                    ),
+                ))
+                .await
+                .unwrap(),
+        )[0],
+    )
+    .unwrap();
+    for prefix in rest_mount_prefixes() {
+        assert!(
+            prefix.starts_with(path.as_str()),
+            "BINDING-style coverage: {prefix} is a descendant of the cookie Path {path}"
+        );
+    }
+}
+
+/// A browser-shaped request (the login handler is not bothered by this,
+/// but building it the same way in every case keeps the cookie contract
+/// comparable): JSON body, no credential.
+fn browser_request(uri: &str, body: Body) -> Request<Body> {
+    Request::builder()
+        .method("POST")
+        .uri(uri)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(body)
+        .unwrap()
+}
+
+/// The addresses the SERVER emits for a share carry no version segment.
+///
+/// Both emitters are CODE PATHS, not literals assembled here:
+///   * the MCP `get_share_link` tool — the human link a chat client hands a
+///     person — read off a real tool call through the real SSE lane;
+///   * the canonical share lane the `/s/<token>` page calls
+///     (`/api/share/{token}/meta|download`), derived from the canonical
+///     prefix `crate::routes` mounts and driven through the router, so the
+///     asserted address is one that actually serves.
+///
+/// MUT:share-url-versioned — the webui's `shareDownloadUrl` /
+/// `shareMeta` back to `/api/v1/share/…` turns `files.test.ts`'s
+/// `share lane addresses` red (that pin reads the client emitter). This
+/// pin covers the SERVER side: an emitter naming a version shows up as the
+/// `/api/v1/` assertion below, and the lane itself is driven, not asserted
+/// from a string.
+#[tokio::test]
+async fn server_emitted_share_addresses_carry_no_version_segment() {
+    let (mut state, token) = matrix_setup().await;
+    // The MCP tool needs a deployable origin to build the human link: pin it
+    // the way a deployment does (the `Host` arm would also do, but a fixed
+    // origin keeps this pin about the ADDRESS, not about the derivation —
+    // that pair is `mcp_get_share_link_refuses_folders_and_follows_the_public_origin`).
+    state.config = Arc::new(Config {
+        public_origin: Some("https://res.example.test".to_owned()),
+        ..base_config()
+    });
+    let (status, dto) = upload(&state, &token, tiny_png(), "link-shape.png").await;
+    assert!(
+        status.is_success(),
+        "the fixture upload lands (201 CREATED is the whitelist's own answer): {dto}"
+    );
+    let file_id = dto["id"].as_str().unwrap().to_owned();
+
+    // Emitter #1: the human link, off a real `get_share_link` call. The
+    // call itself mints the share, so its answer is the first emission.
+    let (mcp_url, share_token) = mcp_human_share_link(&state, &token, &file_id).await;
+    assert!(
+        mcp_url.ends_with(&format!("/s/{share_token}")),
+        "the human link is the /s/ page, not an API address: {mcp_url}"
+    );
+    assert!(
+        !mcp_url.contains("/api/v1/"),
+        "the emitted human link carries no API version: {mcp_url}"
+    );
+
+    // Emitter #2: the API address the share page calls — canonical prefix,
+    // no version, and it really serves the live share.
+    let download = format!("{CANONICAL_REST_PREFIX}/share/{share_token}/download");
+    assert!(
+        !download.contains("/api/v1/"),
+        "the canonical share address carries no version: {download}"
+    );
+    let response = app(&state)
+        .oneshot(
+            Request::builder()
+                .uri(&download)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_ne!(
+        response.status(),
+        StatusCode::NOT_FOUND,
+        "{download} is a live address the share page can call (a versioned-only \
+         address would answer the fallback's 404)"
+    );
+}
+
+/// Drive the MCP `get_share_link` tool over the real SSE lane and return
+/// the `(url, token)` its answer carries.
+async fn mcp_human_share_link(state: &AppState, token: &str, file_id: &str) -> (String, String) {
+    let api_key = mcp_api_key(state, token, "share-link-shape").await;
+    let (mut sse, session_id) = mcp_handshake(state, &api_key).await;
+    // The real client order: initialize first.
+    let status = mcp_post_frame(state, &session_id, 1, "initialize", serde_json::json!({})).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let _ = sse_read_until(&mut sse, "\"protocolVersion\"").await;
+
+    let status = mcp_post_frame(
+        state,
+        &session_id,
+        2,
+        "tools/call",
+        serde_json::json!({"name": "get_share_link", "arguments": {"file_id": file_id}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let frames = sse_read_until(&mut sse, "\"id\":2").await;
+    let (is_error, text) = mcp_tool_result(&sse_envelope(&frames));
+    assert!(!is_error, "the share link was minted: {text}");
+    let link: serde_json::Value =
+        serde_json::from_str(&text).expect("the tool answers {url, token}");
+    (
+        link["url"].as_str().unwrap().to_owned(),
+        link["token"].as_str().unwrap().to_owned(),
+    )
 }

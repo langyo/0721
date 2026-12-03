@@ -26,7 +26,7 @@ import { apiFetch, apiUpload } from "./client";
 // ── auth (login = REST bootstrap; the rest ride the WS lane) ───────────
 
 export function login(request: LoginRequest): Promise<AuthSession> {
-  return apiFetch<AuthSession>("/api/v1/auth/login", {
+  return apiFetch<AuthSession>("/api/auth/login", {
     method: "POST",
     body: request,
   });
@@ -37,13 +37,13 @@ export function login(request: LoginRequest): Promise<AuthSession> {
  *  body carries the user, so this is ALSO the session probe (R-M①): no
  *  `auth.verify` round trip exists anywhere any more. */
 export function refresh(): Promise<AuthSession> {
-  return apiFetch<AuthSession>("/api/v1/auth/refresh", { method: "POST" });
+  return apiFetch<AuthSession>("/api/auth/refresh", { method: "POST" });
 }
 
 /** Sign out: the server expires the httpOnly cookie and supersedes
  *  every outstanding token. */
 export function logout(): Promise<void> {
-  return apiFetch<void>("/api/v1/auth/logout", { method: "POST" });
+  return apiFetch<void>("/api/auth/logout", { method: "POST" });
 }
 
 // ── files ──────────────────────────────────────────────────────────────
@@ -70,7 +70,7 @@ export function uploadFile(
   bucket?: string,
 ): Promise<void> {
   const query = bucket ? `?bucket=${encodeURIComponent(bucket)}` : "";
-  return apiUpload(`/api/v1/files${query}`, file, onProgress);
+  return apiUpload(`/api/files${query}`, file, onProgress);
 }
 
 
@@ -105,7 +105,7 @@ export function putSiteConfig(strict: SiteConfigStrict): Promise<void> {
 
 /** The public login-page descriptor (no secret material). */
 export function loginMethods(): Promise<LoginMethods> {
-  return apiFetch<LoginMethods>("/api/v1/auth/login-methods");
+  return apiFetch<LoginMethods>("/api/auth/login-methods");
 }
 
 /** The account-first ladder's first step: what sign-in factors the named
@@ -113,7 +113,7 @@ export function loginMethods(): Promise<LoginMethods> {
  *  `login`; the server answers unknown names with a password factor so the
  *  call is not an enumeration oracle. */
 export function accountMethods(username: string): Promise<AccountMethods> {
-  return apiFetch<AccountMethods>("/api/v1/auth/account-methods", {
+  return apiFetch<AccountMethods>("/api/auth/account-methods", {
     method: "POST",
     body: { username },
   });

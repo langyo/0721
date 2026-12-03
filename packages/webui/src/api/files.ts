@@ -66,7 +66,7 @@ export function uploadTo(
   if (folderId) params.set("folder_id", folderId);
   if (bucket) params.set("bucket", bucket);
   const query = params.size > 0 ? `?${params.toString()}` : "";
-  return apiUpload(`/api/v1/files${query}`, file, onProgress);
+  return apiUpload(`/api/files${query}`, file, onProgress);
 }
 
 // ── shares ──
@@ -109,11 +109,11 @@ export interface ShareMeta {
 }
 
 export async function shareMeta(token: string): Promise<ShareMeta> {
-  const resp = await fetch(`/api/v1/share/${encodeURIComponent(token)}/meta`);
+  const resp = await fetch(`/api/share/${encodeURIComponent(token)}/meta`);
   if (!resp.ok) throw new Error("not found");
   return resp.json();
 }
 
 export function shareDownloadUrl(token: string): string {
-  return `/api/v1/share/${encodeURIComponent(token)}/download`;
+  return `/api/share/${encodeURIComponent(token)}/download`;
 }

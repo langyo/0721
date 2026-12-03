@@ -18,7 +18,7 @@ use crate::state::AppState;
 /// the configured public origin first, else the request `Host`.
 ///
 /// Both arms come back WITHOUT a trailing slash so callers that append a
-/// path (`{origin}/api/v1/…`) never emit a double slash. The config loader
+/// path (`{origin}/api/…`) never emit a double slash. The config loader
 /// already normalises `I0721_PUBLIC_ORIGIN`, but the `Host` arm does not
 /// (the header is copied verbatim), and one normalisation here covers both.
 #[must_use]

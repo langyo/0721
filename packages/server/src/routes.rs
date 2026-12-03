@@ -7,16 +7,26 @@
 //! password login (the bootstrap: it mints the JWT every later call,
 //! WS included, rides), the multipart upload (binary bodies do not
 //! belong on a JSON control lane), and `/media/{key}` (large binary
-//! serving). Every other former `/api/v1` route lives on as an RPC
-//! method (`rpc.rs`); unknown `/api` paths answer 404 JSON (the
-//! fallback's API-territory rule).
+//! serving). The REST whitelist carries NO API version segment
+//! (`api::router`), and the versioned addresses it used to answer on
+//! stay mounted as a transition alias (see below). Every other former
+//! `/api/v1` route lives on as an RPC method (`rpc.rs`); unknown `/api`
+//! paths answer 404 JSON (the fallback's API-territory rule).
 //!
-//! One pair sits OUTSIDE the version segment: the OAuth redirect/callback
-//! pair is mounted at `/api/auth/oauth` (see `api::oauth_router`), because
+//! Two things sit OUTSIDE the version segment. The OAuth redirect/callback
+//! pair is mounted at `/api/auth/oauth` ([`api::oauth_router`]), because
 //! those two URLs are the ones an identity provider is configured with and
-//! a protocol version belongs to the conversation, not to the address. The
-//! old `/api/v1/auth/oauth` mount survives as a transition alias until
-//! every deployment's registered `redirect_uri` is updated.
+//! a protocol version belongs to the conversation, not to the address. And
+//! the whole REST whitelist is mounted at `/api` ([`api::router`]) — user
+//! ruling 2026-12-03: an address is a contract that other people's links
+//! and registrations point at, so it does not move when we revise the wire
+//! format.
+//!
+//! Both former versioned mounts survive as transition aliases — the same
+//! router values mounted a second time, so the prefixes cannot drift —
+//! until every client (and every share link already handed out) has moved
+//! and every deployment's registered `redirect_uri` is updated. The
+//! removal conditions are written at those two nests.
 
 use axum::routing::get;
 use axum::Router;
@@ -67,24 +77,48 @@ pub fn router(state: AppState) -> Router {
         .route("/api/health", get(api::settings::health))
         .route("/api/mcp/sse", get(crate::mcp::sse))
         .route("/api/mcp/message", axum::routing::post(crate::mcp::message))
-        .nest("/api/v1", api::router())
+        // The REST whitelist, canonical form: no version segment. An
+        // address is a contract other people's links and registrations
+        // point at, so it does not move when we revise the wire format
+        // (user ruling 2026-12-03).
+        .nest("/api", api::router())
         // The OAuth pair sits OUTSIDE the version segment: those two URLs
         // are the ones a third party (the identity provider) is configured
         // with, and a protocol version belongs to the conversation rather
         // than to the address (user ruling 2026-12-03).
-        .nest("/api/auth/oauth", api::oauth_router())
-        // The transition alias, and ONLY for the transition: a deployment
-        // whose IdP registration still names the versioned callback would
-        // otherwise fail its sign-in with a 404 at the provider — the one
-        // error nobody sees from this side. Same two handlers, so the old
-        // address cannot drift from the new one.
+        .nest(crate::oauth::OAUTH_PATH_PREFIX, api::oauth_router())
+        // Both versioned mounts survive as transition aliases, and ONLY
+        // for the transition — the SAME handler trees as the canonical
+        // mounts above, so no prefix can drift into a different behaviour.
+        // They serve two different populations that move on their own
+        // schedule:
         //
-        // Removal condition: once every deployment's registered
-        // `redirect_uri` has been updated to the unversioned callback,
-        // delete this nest and narrow the binding cookie's `Path` from
-        // `/api` back to `OAUTH_PATH_PREFIX` (see `crate::oauth`). The
-        // prefix comes from the one constant, so the alias cannot be
-        // spelled differently in two places.
+        //  * `/api/v1/...` — every client that still speaks the versioned
+        //    whitelist (an older webui tab, a script, an MCP client
+        //    configured by hand), and above all every SHARE LINK already
+        //    handed out (`…/api/v1/share/<token>/download`). A link is an
+        //    address a human was given and may open months later; it has to
+        //    keep resolving until that share expires or is moved.
+        //  * `/api/v1/auth/oauth/...` — a deployment whose identity-provider
+        //    registration still names the versioned callback. Without it the
+        //    sign-in fails with a 404 AT THE PROVIDER, the one error nobody
+        //    sees from this side.
+        //
+        // Removal conditions (a deployment fact this code cannot observe,
+        // hence prose rather than a build-time check):
+        //   1. every client in the tree calls the unversioned paths — the
+        //      webui already does; `grep -rn "/api/v1" packages/webui/src`
+        //      finds only the new pins' own negative assertions;
+        //   2. every deployment's registered `redirect_uri` names the
+        //      unversioned callback, and no live share link names the
+        //      versioned form. From this change on `crate::share` and the
+        //      MCP `get_share_link` tool emit unversioned URLs, so the
+        //      versioned population is frozen at what was handed out
+        //      BEFORE it — wait one share-expiry horizon (or move those
+        //      rows) before deleting these nests, then narrow the OAuth
+        //      binding cookie's `Path` from `/api` back to
+        //      `OAUTH_PATH_PREFIX` (#74's own step, see `crate::oauth`).
+        .nest("/api/v1", api::router())
         .nest(crate::oauth::LEGACY_OAUTH_PATH_PREFIX, api::oauth_router())
         .route("/", get(static_files::serve_root))
         .route("/assets/{*path}", get(static_files::serve_asset))
