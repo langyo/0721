@@ -62,7 +62,7 @@ export default defineComponent({
         file.url,
         async () => {
           try {
-            const response = await fetch("/api/v1/auth/refresh", {
+            const response = await fetch("/api/auth/refresh", {
               method: "POST",
               credentials: "same-origin",
             });

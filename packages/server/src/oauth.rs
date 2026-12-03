@@ -66,7 +66,7 @@
 //!
 //! ## Login policy
 //!
-//! `GET /api/v1/auth/login-methods` publishes the family's
+//! `GET /api/auth/login-methods` publishes the family's
 //! [`kirino::auth::mode::LoginPolicy`] beside the legacy `password` /
 //! `providers[]` fields. The mode is derived (`federated` when the catalog
 //! offers at least one usable provider, `local` otherwise) and the document

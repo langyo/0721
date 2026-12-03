@@ -17,7 +17,7 @@ vi.mock("./client", () => ({
   apiUpload: (...a: unknown[]) => uploadMock(...a),
 }));
 
-import { listFolder, uploadTo } from "./files";
+import { listFolder, shareDownloadUrl, shareMeta, uploadTo } from "./files";
 
 beforeEach(() => {
   wsCallMock.mockReset().mockResolvedValue({ total: 0, offset: 0, limit: 0, items: [] });
@@ -46,13 +46,43 @@ describe("the per-bucket wire (P2a)", () => {
     const file = new File(["x"], "a.png");
     await uploadTo(file, null, undefined, "media");
     const [path] = uploadMock.mock.calls[0] as [string];
-    expect(path).toBe("/api/v1/files?bucket=media");
+    expect(path).toBe("/api/files?bucket=media");
   });
 
   it("omits the upload query when no bucket or folder is chosen", async () => {
     const file = new File(["x"], "a.png");
     await uploadTo(file, null);
     const [path] = uploadMock.mock.calls[0] as [string];
-    expect(path).toBe("/api/v1/files");
+    expect(path).toBe("/api/files");
+  });
+});
+
+// ── the share lane's addresses carry no API version segment ──
+//
+// A share link is handed to a human, and the page that renders it calls
+// these two addresses. A version segment here would be a promise to keep
+// forever, so the canonical form is pinned (user ruling 2026-12-03).
+// The Rust side keeps `/api/v1/...` mounted as a transition alias for the
+// links already handed out; the client must never emit the old form
+// again.
+describe("share lane addresses", () => {
+  it("builds the download address without a version segment", () => {
+    expect(shareDownloadUrl("tok/en")).toBe("/api/share/tok%2Fen/download");
+    expect(shareDownloadUrl("tok")).not.toContain("/api/v1/");
+  });
+
+  it("reads the metadata from the unversioned path", async () => {
+    let requested = "";
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      requested = url;
+      return { ok: true, json: async () => ({}) } as unknown as Response;
+    }));
+    try {
+      await shareMeta("tok");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(requested).toBe("/api/share/tok/meta");
+    expect(requested).not.toContain("/api/v1/");
   });
 });

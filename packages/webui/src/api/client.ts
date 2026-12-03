@@ -8,7 +8,7 @@
  * storage).
  *
  * The 401 lane (R-M①) is a two-state ladder: on the FIRST 401 of a wave
- * the client tries `POST /api/v1/auth/refresh` ONCE (concurrent-merged —
+ * the client tries `POST /api/auth/refresh` ONCE (concurrent-merged —
  * every 401 that lands while a refresh is already in flight joins the
  * same attempt instead of minting its own) and re-issues the original
  * request once. A successful refresh replays the request; a failed
@@ -51,7 +51,7 @@ export function resetUnauthorizedState(): void {
  *  fires exactly once per wave. */
 async function refreshOnce(): Promise<boolean> {
   try {
-    const response = await fetch("/api/v1/auth/refresh", {
+    const response = await fetch("/api/auth/refresh", {
       method: "POST",
       credentials: "same-origin",
     });

@@ -1,4 +1,4 @@
-//! The multipart upload lane (`POST /api/v1/files`) — the binary
+//! The multipart upload lane (`POST /api/files`) — the binary
 //! REST-whitelist twin of the RPC file methods (`crate::rpc`).
 //!
 //! This module owns ONLY the multipart transport: the validated,
@@ -30,7 +30,7 @@ pub struct UploadQuery {
     pub bucket: Option<String>,
 }
 
-/// `POST /api/v1/files` (multipart, field `file`)
+/// `POST /api/files` (multipart, field `file`)
 ///
 /// Pipeline: size limit → SHA-256 → WebP convert → thumbnail → dedupe
 /// probe → folder/quota/name checks → blob write → metadata row.

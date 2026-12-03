@@ -1,4 +1,4 @@
-//! `POST /api/v1/auth/login|refresh`, `GET /api/v1/auth/verify` —
+//! `POST /api/auth/login|refresh`, `GET /api/auth/verify` —
 //! transition-era password + JWT, semantics matching the legacy engine
 //! (15-day tokens, per-user watermark, 5/min/IP login limit).
 
@@ -199,7 +199,7 @@ pub(crate) async fn password_login_enabled(state: &AppState) -> bool {
     resolve_password_login(row, env_pin)
 }
 
-/// `GET /api/v1/auth/login-methods` — the public login-page descriptor:
+/// `GET /api/auth/login-methods` — the public login-page descriptor:
 /// the password kill-switch's state, the enabled provider summary, and the
 /// family login-policy document (`kirino::auth::mode::LoginPolicy`,
 /// validated before it is served). NO secret material anywhere in the
@@ -217,7 +217,7 @@ pub async fn login_methods(
     Ok(axum::response::Json(document))
 }
 
-/// `POST /api/v1/auth/account-methods` — the account-first ladder's first
+/// `POST /api/auth/account-methods` — the account-first ladder's first
 /// step: the caller knows a name and asks how THAT account signs in.
 ///
 /// ## The two facts this endpoint must not leak
@@ -429,7 +429,7 @@ pub(crate) fn account_factors(
     factors
 }
 
-/// `POST /api/v1/auth/login` — mints the session and plants it as an
+/// `POST /api/auth/login` — mints the session and plants it as an
 /// httpOnly cookie; the body carries only the expiry and the user (the
 /// cookie is the credential — see [`AuthSession`]).
 pub async fn login(
@@ -482,7 +482,7 @@ pub async fn login(
     ))
 }
 
-/// `POST /api/v1/auth/refresh` — cookie rotation: verifies the current
+/// `POST /api/auth/refresh` — cookie rotation: verifies the current
 /// session (any of the four channels; browsers ride the cookie), mints
 /// a fresh token and re-plants the cookie. No watermark bump — a
 /// refresh keeps the current session alive (the deliberate semantics
@@ -506,7 +506,7 @@ pub async fn refresh(
     ))
 }
 
-/// `POST /api/v1/auth/logout` — expires the cookie and supersedes every
+/// `POST /api/auth/logout` — expires the cookie and supersedes every
 /// outstanding token for the user (the watermark bump: the next request
 /// with ANY pre-logout credential fails). SameSite=Lax keeps the
 /// endpoint CSRF-safe (a cross-site POST never carries the cookie); an
@@ -548,7 +548,7 @@ pub struct WsTicket {
     pub ticket: String,
 }
 
-/// `POST /api/v1/auth/ws-ticket` — mint a one-time WebSocket admission
+/// `POST /api/auth/ws-ticket` — mint a one-time WebSocket admission
 /// ticket for the authenticated user (any of the four channels; the
 /// browser rides the cookie). The ticket opens the socket and dies with
 /// the opening — see `ws_tickets`.

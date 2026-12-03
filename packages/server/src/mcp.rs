@@ -1213,6 +1213,17 @@ async fn call_tool(
                     .await
                     .map_err(|e| e.to_string())?,
             };
+            // The human-facing link stays unversioned: `/s/<token>` is the
+            // page a person opens, and the page itself resolves the token
+            // through the unversioned share lane (`/api/share/{token}/…`).
+            // An address a human keeps in a chat window must not carry a
+            // protocol version (user ruling 2026-12-03).
+            //
+            // `origin` came back WITHOUT a trailing slash (see
+            // `crate::origin::public_origin`), so this join cannot emit a
+            // double slash — `mcp_get_share_link_refuses_folders_and_follows_the_public_origin`
+            // pins it twice: once with a trailing-slash `I0721_PUBLIC_ORIGIN`
+            // and once with a `Host` carrying no scheme.
             Ok(json!({
                 "url": format!("{origin}/s/{}", share.token),
                 "token": share.token,

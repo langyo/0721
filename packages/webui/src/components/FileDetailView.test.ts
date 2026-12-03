@@ -105,7 +105,7 @@ function installFetchSeam(): void {
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-      if (url.includes("/api/v1/auth/refresh")) {
+      if (url.includes("/api/auth/refresh")) {
         const answer = refreshAnswers.shift() ?? { ok: false, status: 401 };
             return new Response(null, { status: answer.status });
       }

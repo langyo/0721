@@ -1,7 +1,13 @@
-//! The public share lane: `GET /api/v1/share/{token}/meta` (metadata,
-//! no credentials) and `GET /api/v1/share/{token}/download` (streaming
+//! The public share lane: `GET /api/share/{token}/meta` (metadata,
+//! no credentials) and `GET /api/share/{token}/download` (streaming
 //! download / inline preview by `allow_preview` + type). Expired or
 //! revoked tokens answer 404 — the same shape as "never existed".
+//!
+//! No version segment, here least of all: these two addresses are what a
+//! SHARE LINK points at, and the link is handed to a human who may follow
+//! it months later. `crate::routes` also keeps the versioned form mounted
+//! as a transition alias for the links already handed out; nothing in this
+//! module may build a URL on the versioned form.
 
 use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap, StatusCode};
@@ -88,7 +94,7 @@ fn urlencode_rfc5987(value: &str) -> String {
     out
 }
 
-/// `GET /api/v1/share/{token}/meta`
+/// `GET /api/share/{token}/meta`
 pub async fn meta(State(state): State<AppState>, Path(token): Path<String>) -> Response {
     match resolve(&state, &token).await {
         Ok((share, file)) => Json(ShareMeta {
@@ -104,7 +110,7 @@ pub async fn meta(State(state): State<AppState>, Path(token): Path<String>) -> R
     }
 }
 
-/// `GET /api/v1/share/{token}/download` — inline when preview is
+/// `GET /api/share/{token}/download` — inline when preview is
 /// allowed AND the type previews (image/document text/media);
 /// attachment otherwise.
 pub async fn download(

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // R-M①'s two-state ladder, pinned at the client's seams: the FIRST 401
-// of a wave triggers exactly ONE `POST /api/v1/auth/refresh` (concurrent
+// of a wave triggers exactly ONE `POST /api/auth/refresh` (concurrent
 // 401s JOIN the same attempt — no per-request refresh storm) and the
 // original request is re-issued ONCE; a failed refresh surfaces the
 // login state through the registered auth-lost reaction (never-signed-in
@@ -54,38 +54,38 @@ describe("the 401 ladder (R-M①)", () => {
   it("retries the original request once after a successful refresh", async () => {
     let firstData = true;
     route((path) => {
-      if (path === "/api/v1/auth/refresh") return 200;
+      if (path === "/api/auth/refresh") return 200;
       if (firstData) {
         firstData = false;
         return 401;
       }
       return 200;
-    }, (path) => (path === "/api/v1/things" ? { ok: true } : {}));
-    const data = await apiFetch<{ ok: boolean }>("/api/v1/things");
+    }, (path) => (path === "/api/things" ? { ok: true } : {}));
+    const data = await apiFetch<{ ok: boolean }>("/api/things");
     expect(data).toEqual({ ok: true });
     // The endpoint was hit exactly once, then the original re-issued.
     const refreshCalls = fetchMock.mock.calls.filter(
-      ([input]) => String(input).includes("/api/v1/auth/refresh"),
+      ([input]) => String(input).includes("/api/auth/refresh"),
     );
     expect(refreshCalls).toHaveLength(1);
     const dataCalls = fetchMock.mock.calls.filter(
-      ([input]) => String(input) === "/api/v1/things",
+      ([input]) => String(input) === "/api/things",
     );
     expect(dataCalls).toHaveLength(2);
   });
 
   it("does NOT retry when the refresh itself is refused — the auth-lost reaction owns the login state", async () => {
-    route((path) => (path === "/api/v1/auth/refresh" ? 401 : 401));
+    route((path) => (path === "/api/auth/refresh" ? 401 : 401));
     const lost = vi.fn();
     onUnauthorized(lost);
-    await expect(apiFetch("/api/v1/things")).rejects.toMatchObject({
+    await expect(apiFetch("/api/things")).rejects.toMatchObject({
       status: 401,
     });
     // Exactly ONE refresh attempt (no storm); the reaction fires per 401
     // (both the refresh refusal and the final replay's 401 land there —
     // the two-state shape: this state means "sign in again").
     const refreshCalls = fetchMock.mock.calls.filter(
-      ([input]) => String(input).includes("/api/v1/auth/refresh"),
+      ([input]) => String(input).includes("/api/auth/refresh"),
     );
     expect(refreshCalls).toHaveLength(1);
     expect(lost).toHaveBeenCalledTimes(2);
@@ -102,7 +102,7 @@ describe("the 401 ladder (R-M①)", () => {
         new Promise((resolve) => {
           const path = String(input);
           setTimeout(() => {
-            if (path === "/api/v1/auth/refresh") {
+            if (path === "/api/auth/refresh") {
               refreshes += 1;
               resolve({ ok: true, status: 200, statusText: "HTTP 200", json: async () => ({}), text: async () => "{}" } as Response);
             } else if (refreshes > 0) {
@@ -114,9 +114,9 @@ describe("the 401 ladder (R-M①)", () => {
         }),
     );
     const [a, b, c] = await Promise.all([
-      apiFetch("/api/v1/a"),
-      apiFetch("/api/v1/b"),
-      apiFetch("/api/v1/c"),
+      apiFetch("/api/a"),
+      apiFetch("/api/b"),
+      apiFetch("/api/c"),
     ]);
     expect(a).toEqual({});
     expect(b).toEqual({});
@@ -130,9 +130,9 @@ describe("the 401 ladder (R-M①)", () => {
     route(() => 401);
     const lost = vi.fn();
     onUnauthorized(lost);
-    await expect(apiFetch("/api/v1/things")).rejects.toBeInstanceOf(ApiError);
+    await expect(apiFetch("/api/things")).rejects.toBeInstanceOf(ApiError);
     const refreshCalls = fetchMock.mock.calls.filter(
-      ([input]) => String(input).includes("/api/v1/auth/refresh"),
+      ([input]) => String(input).includes("/api/auth/refresh"),
     );
     expect(refreshCalls).toHaveLength(1);
     expect(lost).toHaveBeenCalledTimes(2);
