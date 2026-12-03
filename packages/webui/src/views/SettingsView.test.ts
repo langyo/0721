@@ -18,7 +18,7 @@ vi.mock("@/api", () => ({
 
 import SettingsView from "./SettingsView";
 import { HkToast, useToast } from "@celestia-island/hikari";
-import { provideActionBar } from "@/composables/useActionBar";
+import { provideActionBar } from "@celestia-island/hikari";
 import { createAppI18n } from "@/i18n";
 
 const i18n = createAppI18n();

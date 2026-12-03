@@ -6,6 +6,9 @@ import {
   HkMasterDetail,
   HkProgressRing,
   HkSelect,
+  PAGE_POLL_INTERVAL_MS,
+  useAutoRefresh,
+  usePageCreateAction,
   useToast,
 } from "@celestia-island/hikari";
 import { ExternalLink, Copy, FileArchive, FileAudio, FileText, FileVideo, Folder, Images, Trash2 } from "lucide-vue-next";
@@ -14,8 +17,6 @@ import { useI18n } from "vue-i18n";
 
 import * as api from "@/api";
 import { listBuckets, type StorageBucket } from "@/api/buckets";
-import { usePageCreateAction } from "@/composables/usePageCreateAction";
-import { usePageRefresh } from "@/composables/usePageRefresh";
 import { useMediaPlaceholderLadder } from "@/composables/mediaPlaceholderLadder";
 import type { FileDto } from "@/types";
 import { makeErrorText } from "@/composables/errorText";
@@ -135,12 +136,25 @@ export default defineComponent({
 
     const hasMore = computed(() => files.value.length < total.value);
 
+    /**
+     * `reset = true` re-reads from offset 0; `false` appends the next page.
+     *
+     * A POLL must call the `true` form (it must never append), but a bare
+     * offset-0 window would also THROW AWAY every page the operator loaded
+     * with Load more — 30 rows in, 60 on screen, and the next beat would
+     * silently cut it back to 30 and drop an open detail row. So the
+     * offset-0 path re-reads as many rows as are already on screen: the
+     * roster keeps its depth, and the rows it re-fetches are the same
+     * leading window (leading page wins on any insert, which is why the
+     * depth is measured in ROWS, not pages).
+     */
     async function load(reset: boolean) {
       loading.value = true;
       loadError.value = null;
       try {
+        const keep = Math.max(files.value.length, PAGE_SIZE);
         const offset = reset ? 0 : files.value.length;
-        const page = await api.listFiles(offset, PAGE_SIZE);
+        const page = await api.listFiles(offset, reset ? keep : PAGE_SIZE);
         files.value = reset ? page.items : [...files.value, ...page.items];
         // A reload can remove the row the pane is showing (deleted elsewhere).
         if (reset && selected.value && !files.value.some((f) => f.id === selected.value?.id)) {
@@ -158,7 +172,15 @@ export default defineComponent({
       void load(true);
     });
 
-    usePageRefresh(() => load(true), { loading });
+    // List page: family-period poll on `load(true)`. `reset = true` is both
+    // the "never append" form and the depth-preserving one (see `load`), so
+    // one beat refreshes what the operator already pulled in without
+    // truncating it back to the first page.
+    useAutoRefresh(() => load(true), {
+      intervalMs: PAGE_POLL_INTERVAL_MS,
+      loading,
+      error: loadError,
+    });
 
     usePageCreateAction({
       label: () => t("common.actions.upload"),

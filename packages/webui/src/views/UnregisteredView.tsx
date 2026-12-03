@@ -7,6 +7,8 @@ import {
   HkInput,
   HkSelect,
   HkSwitch,
+  PAGE_POLL_INTERVAL_MS,
+  useAutoRefresh,
   useToast,
   type HTableColumn,
   type ModalAction,
@@ -25,7 +27,6 @@ import {
 import { listBuckets, type StorageBucket } from "@/api/buckets";
 import { listUsers } from "@/api";
 import type { UserDto } from "@/types";
-import { usePageRefresh } from "@/composables/usePageRefresh";
 import { makeErrorText } from "@/composables/errorText";
 import { formatSize } from "@/composables/formatSize";
 
@@ -100,7 +101,15 @@ export default defineComponent({
       }
     }
     onMounted(() => void load());
-    usePageRefresh(() => load(), { loading });
+    // List page: family-period poll; `load()` always re-reads the bucket
+    // registry and the chosen bucket's page (no force flag). `chosen` is a
+    // one-way `chosen || first` latch, so a poll never steals the admin's
+    // selection — it only refreshes the page under it.
+    useAutoRefresh(() => load(), {
+      intervalMs: PAGE_POLL_INTERVAL_MS,
+      loading,
+      error,
+    });
 
     async function onShowPicked(on: boolean) {
       if (showBusy.value) return;

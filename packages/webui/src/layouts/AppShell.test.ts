@@ -1,6 +1,7 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { createMemoryHistory, createRouter, type Router } from "vue-router";
 import { createPinia, setActivePinia, type Pinia } from "pinia";
+import { defineComponent, h } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Environment note: the transport/engine probes are the shell's
@@ -11,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // exhibit — no assertion depends on it.
 vi.mock("@/api", () => ({ health: vi.fn().mockRejectedValue(new Error("no net")) }));
 
-import { HkMenu, HkStatusBar } from "@celestia-island/hikari";
+import { HkConnectionStatus, HkMenu, HkStatusBar, useActionBar } from "@celestia-island/hikari";
 
 import AppShell from "./AppShell";
 import { useAuthStore } from "@/stores/auth";
@@ -154,7 +155,13 @@ describe("AppShell (family grouped chrome)", () => {
     );
     wrapper = await mountShell("member");
     await flushPromises();
-    const bar = wrapper.getComponent(HkStatusBar);
+    // The shell renders the family `HkConnectionStatus`, which composes an
+    // inner `HkStatusBar` — asserting on `getComponent(HkStatusBar)` used to
+    // work only by accident (it matched whichever bar was first in the tree)
+    // and would silently pass on a shell that went back to hand-rolling one.
+    // Pin the OUTER component, then read the inner bar's props through it.
+    const light = wrapper.getComponent(HkConnectionStatus);
+    const bar = light.getComponent(HkStatusBar);
     expect(bar.props("engineVersion")).toBe("sentinel-engine-9.9.9");
     // Family rule: the bar carries `<semver> <branch>:<hash7>` when the build
     // had git metadata, and the bare semver otherwise.
@@ -164,6 +171,44 @@ describe("AppShell (family grouped chrome)", () => {
     );
     // No RPC client in a unit test: the transport probe reads disconnected.
     expect(bar.props("connectionStatus")).toBe("disconnected");
+  });
+
+  it("MUT:footer-centre-unwired — a page's subject switcher reaches the real footer band", async () => {
+    // This is the pin that would have caught the first cut of the footer
+    // wiring. `HkAdminShell` calls `provideActionBar()` in ITS setup, and it
+    // is a DESCENDANT of AppShell — so `useActionBarFooterCenter()` called in
+    // AppShell's own setup injects from a scope that never sees that provide
+    // and returns `undefined` forever. The switcher then never mounts, while
+    // every unit test that provides its own bar keeps passing.
+    //
+    // So the page registers on a real bar below the shell, and the assertion
+    // is BEHAVIOURAL: the element must be in the mounted DOM.
+    const Page = defineComponent({
+      name: "SwitcherPage",
+      setup() {
+        const bar = useActionBar();
+        bar.setFooterCenter(() => [h("span", { class: "subject-switcher" }, "switcher")]);
+        return () => h("div", { class: "stub-page" }, "portal");
+      },
+    });
+    const pinia: Pinia = createPinia();
+    setActivePinia(pinia);
+    useAuthStore().$patch({ user: user("member") });
+    const router: Router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: "/", component: AppShell, children: [{ path: "", component: Page }] }],
+    });
+    await router.push("/");
+    await router.isReady();
+    wrapper = mount(AppShell, { global: { plugins: [pinia, router, i18n] } });
+    await flushPromises();
+
+    // The band exists (the light renders it) …
+    expect(wrapper.find(".s-status-bar").exists()).toBe(true);
+    // … and the page-owned switcher is actually IN it.
+    const switcher = wrapper.find(".s-status-bar .subject-switcher");
+    expect(switcher.exists(), "the page's subject switcher must mount in the footer band").toBe(true);
+    expect(switcher.text()).toBe("switcher");
   });
 
   it("renders the page into the shell's content host", async () => {

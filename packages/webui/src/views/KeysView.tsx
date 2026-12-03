@@ -6,6 +6,9 @@ import {
   HkIconButton,
   HkInput,
   HkSwitch,
+  PAGE_POLL_INTERVAL_MS,
+  useAutoRefresh,
+  usePageCreateAction,
   useToast,
   type HTableColumn,
   type ModalAction,
@@ -14,8 +17,6 @@ import { Copy, KeyRound, Pencil, Trash2 } from "lucide-vue-next";
 import { computed, defineComponent, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import * as api from "@/api";
-import { usePageCreateAction } from "@/composables/usePageCreateAction";
-import { usePageRefresh } from "@/composables/usePageRefresh";
 import type { ApiKeyCreated, ApiKeyPublic, KeyWrite } from "@/api";
 import type { KeyOp } from "@/types";
 import { makeErrorText } from "@/composables/errorText";
@@ -201,7 +202,13 @@ export default defineComponent({
       try { keys.value = await api.listKeys(); } catch (e) { error.value = errorText(e); } finally { loading.value = false; }
     }
     onMounted(() => void load());
-    usePageRefresh(() => load(), { loading });
+    // List page: family-period poll; `load()` takes no force flag and always
+    // re-reads, so an unadorned call reaches the wire.
+    useAutoRefresh(() => load(), {
+      intervalMs: PAGE_POLL_INTERVAL_MS,
+      loading,
+      error,
+    });
     usePageCreateAction({
       label: () => t("common.keys.create"),
       onCreate: () => {

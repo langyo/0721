@@ -42,7 +42,7 @@ vi.mock("@/api", () => ({
 
 import BucketsView from "./BucketsView";
 import { HkToast, useToast } from "@celestia-island/hikari";
-import { provideActionBar } from "@/composables/useActionBar";
+import { provideActionBar } from "@celestia-island/hikari";
 import { createAppI18n } from "@/i18n";
 import { defineComponent, h } from "vue";
 

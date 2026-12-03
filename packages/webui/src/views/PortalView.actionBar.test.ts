@@ -14,17 +14,18 @@ vi.mock("@/api", () => ({
 }));
 
 import PortalView from "./PortalView";
-import { provideActionBar } from "@/composables/useActionBar";
+import { provideActionBar } from "@celestia-island/hikari";
 import { createAppI18n } from "@/i18n";
 
 /**
  * The page-chrome contract, pinned end-to-end (R3 S3, kill M3b): the
  * portal's primary create action — the upload — registers in the header
  * action bar under the CANONICAL Create slot, so the cluster renders it
- * as the plus left of the refresh (hikari page-chrome; SLOT_RANK in
+ * as a solid labelled button (hikari page-chrome; SLOT_RANK in
  * useActionBar is the single ranking table). A regression that rides a
  * custom slot string instead breaks the canonical order silently — this
- * test is what turns that red.
+ * test is what turns that red. The refresh slot it once ranked against
+ * is retired family-wide (2026-12-03).
  */
 
 const ActionBarHarness = defineComponent({
@@ -77,21 +78,21 @@ describe("PortalView page chrome", () => {
     ).toContain("create");
   });
 
-  it("renders the create button LEFT of the refresh (slot-rank order)", async () => {
+  it("renders the create button as the cluster's leftmost labelled action", async () => {
     const wrapper = await mountHarness();
     // The derived `actions` list is what the header renders — rank-sorted
-    // by SLOT_RANK, independent of registration order (the view registers
-    // its refresh before its create). Pin the VISUAL order through the
-    // real rendered harness: the upload's accessible name is the label
-    // usePageCreateAction registered ("Upload"), the refresh's is
-    // "Refresh".
-    const buttons = wrapper
-      .findAll(".harness-actions button")
-      .map((b) => b.attributes("aria-label") ?? b.attributes("title") ?? "");
-    const uploadAt = buttons.findIndex((label) => label === "Upload");
-    const refreshAt = buttons.findIndex((label) => label === "Refresh");
-    expect(uploadAt).toBeGreaterThanOrEqual(0);
-    expect(refreshAt).toBeGreaterThanOrEqual(0);
-    expect(uploadAt).toBeLessThan(refreshAt);
+    // by SLOT_RANK, independent of registration order. The refresh slot
+    // this test used to pin against is RETIRED (2026-12-03), so the
+    // assertion is now the contract that survives it: the page's ONE
+    // registered action is the create, rendered as the family's solid
+    // LABELLED button (its visible title IS its accessible name), and it
+    // carries the plus glyph rather than a bare icon square.
+    const buttons = wrapper.findAll(".harness-actions button");
+    expect(buttons).toHaveLength(1);
+    const label = buttons[0]!.attributes("aria-label") ?? buttons[0]!.attributes("title") ?? "";
+    expect(label).toBe("Upload");
+    // The visible title rides the button (the 2026-12-03 labelled-create
+    // ruling): a ghost icon with an aria-label alone would fail here.
+    expect(buttons[0]!.text()).toContain("Upload");
   });
 });

@@ -20,7 +20,7 @@ vi.mock("@/api/buckets", () => ({
 
 import KeysView from "./KeysView";
 import { HkToast, useToast } from "@celestia-island/hikari";
-import { provideActionBar } from "@/composables/useActionBar";
+import { PAGE_POLL_INTERVAL_MS, provideActionBar, useDataFreshness } from "@celestia-island/hikari";
 import { createAppI18n } from "@/i18n";
 import type { ApiKeyPublic } from "@/types";
 
@@ -786,29 +786,47 @@ describe("KeysView edit flow", () => {
 });
 
 describe("KeysView stale lane (family scaffold)", () => {
-  it("keeps the rows on a failed reload and shows the stale banner", async () => {
+  it("keeps the rows on a failed reload and reports the lane stale", async () => {
     // The polarity pin: if the hard error ever wins while rows are on
     // screen, the body is replaced and the roster blanks.
+    //
+    // The trigger used to be a click on the header refresh button. That
+    // button is RETIRED family-wide (2026-12-03): the page polls instead,
+    // and the user-visible verdict moved to the bottom-left status light.
+    // So the beat is driven through the store the light actually reads
+    // (`useDataFreshness.staleLanes`) — the same lane the yellow dot
+    // paints from — and the click that replaced the button is the light's
+    // own re-run of the stale lanes.
+    const freshness = useDataFreshness();
     listKeysMock.mockReset().mockResolvedValue([KEY_ROW]);
+    // Fake timers go in BEFORE the mount: the interval bus stores its first
+    // due time from the REAL clock at registration, so installing a fake
+    // clock afterwards leaves `nextDue` far in the fake clock's past/future
+    // and no beat ever lands. (Measured: install-after-mount fires 0.)
+    vi.useFakeTimers();
     const wrapper = mountView();
     await flushPromises();
     expect(wrapper.findAll("tbody tr").length).toBeGreaterThan(0);
+    // Born fresh: the page just loaded, nothing is behind yet.
+    expect(freshness.state.value).toBe("fresh");
 
     listKeysMock.mockRejectedValueOnce(new Error("reload boom"));
-    // Scoped to THIS harness host: earlier cases in this file append
-    // their own hosts to the document, and a document-wide query can
-    // grab a leftover button instead of this view's refresh action.
-    const host = wrapper.element as HTMLElement;
-    const refresh = Array.from(host.querySelectorAll("button")).find(
-      (b) => b.getAttribute("aria-label") === "Refresh",
-    );
-    expect(refresh, "the harness must render the refresh action").toBeTruthy();
-    refresh!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(freshness.staleLanes.value, "no stale lane before the failed beat").toHaveLength(0);
+
+    // One family poll period elapses on the visibility-aware interval bus
+    // — the beat `useAutoRefresh` schedules.
+    vi.advanceTimersByTime(PAGE_POLL_INTERVAL_MS + 10);
     await flushPromises();
     await flushPromises();
+
+    // The beat reached the wire…
     expect(listKeysMock).toHaveBeenCalledTimes(2);
+    // …the rows survived it (the scaffold keeps them over the hard error)…
     expect(wrapper.findAll("tbody tr").length).toBeGreaterThan(0);
     expect(wrapper.text()).toContain("reload boom");
+    // …and the page's own `error` signal is what the lane reports, so the
+    // light turns yellow instead of the roster quietly going stale.
+    expect(freshness.staleLanes.value.map((l) => l.message)).toContain("reload boom");
     wrapper.unmount();
   });
 });

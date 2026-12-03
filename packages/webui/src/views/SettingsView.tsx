@@ -14,7 +14,6 @@ import { computed, defineComponent, onMounted, reactive, ref } from "vue";
 import { useI18n } from "vue-i18n";
 
 import * as api from "@/api";
-import { usePageRefresh } from "@/composables/usePageRefresh";
 import type { SiteConfig, SiteConfigStrict } from "@/types";
 import { makeErrorText } from "@/composables/errorText";
 
@@ -145,7 +144,10 @@ export default defineComponent({
       }
     }
 
-    usePageRefresh(() => load(), { loading });
+    // NO auto-refresh: this page's data IS the operator's draft. A
+    // background poll would call `fill()` over the form mid-edit and wipe
+    // what is being typed (page-chrome law: settings/editor pages never
+    // poll). It re-reads on mount and after its own saves.
 
     // ── validation (mirrors SiteConfig::validate on the server) ────────
 
