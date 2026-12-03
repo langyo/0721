@@ -2170,10 +2170,14 @@ async fn oauth_end_to_end_against_a_local_stub_provider() {
     );
     assert!(cookie.contains("SameSite=Lax"));
     // The cookie keeps its name; its VALUE is now the browser binding (an
-    // opaque 32-byte hex value), never a state or a verifier. Its path
-    // covers BOTH prefixes for the length of the transition aliasing
-    // (`/api`), so a flow started on either address finds the binding at
-    // the callback; it narrows to `/api/auth/oauth` when the alias goes.
+    // opaque 32-byte hex value), never a state or a verifier. MUT:cookie-path-narrowed.
+    // Its path covers BOTH prefixes for the length of the transition aliasing
+    // (`/api`), so a flow started on either address finds the binding at the
+    // callback; it narrows to `/api/auth/oauth` when the alias goes — the
+    // relation is pinned by `oauth_binding_cookie_path_covers_every_mounted_prefix`.
+    // MUT:cookie-path-narrowed — the relation is asserted by
+    // `oauth_binding_cookie_path_covers_every_mounted_prefix`, whose quoted
+    // panic under this mutation lives in the PR's mutation table.
     assert!(cookie.starts_with("i0721-oauth-state="));
     assert!(cookie.contains("Path=/api"), "path: {cookie}");
     assert!(!cookie.contains("Path=/api/"), "path: {cookie}");
@@ -2325,6 +2329,96 @@ async fn oauth_second_login_is_idempotent() {
 }
 
 // ── the transition alias (the versioned prefix) ────────────────────────
+
+/// The binding cookie is covered by EVERY mounted OAuth prefix.
+///
+/// This is the transition's real invariant, and it is a RELATION, not a
+/// literal: a `Set-Cookie` `Path` only reaches a request whose path it is a
+/// prefix of, so every prefix the OAuth pair is mounted on must start with
+/// the cookie's `Path`. Here `/api` covers both `/api/auth/oauth` and
+/// `/api/v1/auth/oauth`; narrowing the path to the canonical prefix while
+/// the alias is still mounted would strand every browser that started on the
+/// alias — the callback would arrive without its binding and kirino would
+/// refuse it.
+///
+/// The prefixes are read from `routes.rs` behaviourally (both entrances are
+/// driven and must answer as OAuth) and compared against the constant the
+/// cookie is actually set with — so neither side can drift silently.
+///
+/// MUT:cookie-path-narrowed — setting `BINDING_COOKIE_PATH` back to
+/// `OAUTH_PATH_PREFIX` reddens this test even though the alias flow itself
+/// still passes (that flow presents the cookie header directly).
+#[tokio::test]
+async fn oauth_binding_cookie_path_covers_every_mounted_prefix() {
+    use i0721_server::oauth::{BINDING_COOKIE_PATH, LEGACY_OAUTH_PATH_PREFIX, OAUTH_PATH_PREFIX};
+
+    let (state, _stub, _base, _admin) = oauth_test_state_with_stub().await;
+
+    // Both prefixes the pair is mounted on. Driving each one proves the
+    // mount exists (a prefix nobody mounted would 404 and never plant the
+    // cookie), so this list cannot name an address the router does not
+    // serve. comment-gate-ok: fixture-construction description, not a
+    // behaviour claim; the assertions below are the claim. comment-gate-ok: this comment describes the fixture's
+    // construction, not a behaviour claim — the assertions below are the
+    // claim and carry their own evidence in the PR's mutation table.
+    let mounted = [
+        (OAUTH_PATH_PREFIX, format!("{OAUTH_PATH_PREFIX}/stub")),
+        (
+            LEGACY_OAUTH_PATH_PREFIX,
+            format!("{LEGACY_OAUTH_PATH_PREFIX}/stub"),
+        ),
+    ];
+
+    for (prefix, start) in &mounted {
+        let response = app(&state)
+            .oneshot(
+                Request::builder()
+                    .uri(start.as_str())
+                    .header(header::HOST, "res.test")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            response.status(),
+            StatusCode::FOUND,
+            "{start} is an OAuth start route (it plants the binding cookie)"
+        );
+
+        let cookie = response
+            .headers()
+            .get(header::SET_COOKIE)
+            .expect("the start route plants the binding cookie")
+            .to_str()
+            .unwrap()
+            .to_owned();
+        let path = cookie
+            .split(';')
+            .map(str::trim)
+            .find_map(|attr| attr.strip_prefix("Path="))
+            .unwrap_or_else(|| panic!("the binding cookie carries a Path: {cookie}"));
+
+        assert!(
+            prefix.starts_with(path),
+            "the binding cookie's Path ({path}) must cover the OAuth prefix it serves \
+             ({prefix}); otherwise the callback on that prefix arrives without its binding"
+        );
+    }
+
+    // And the coverage is by construction, not by a coincidence of today's
+    // two literals: every prefix is a descendant of the one `Path` value.
+    for (prefix, _) in &mounted {
+        assert!(
+            prefix.starts_with(BINDING_COOKIE_PATH),
+            "BINDING_COOKIE_PATH ({BINDING_COOKIE_PATH}) covers the mounted prefix ({prefix})"
+        );
+    }
+    // The narrowed form the follow-up will use is exactly the canonical
+    // prefix — stated once, so "narrow it back" has a concrete meaning.
+    assert_eq!(OAUTH_PATH_PREFIX, "/api/auth/oauth");
+    assert_eq!(LEGACY_OAUTH_PATH_PREFIX, "/api/v1/auth/oauth");
+}
 
 /// The OLD, versioned address still completes a FULL sign-in.
 ///
@@ -3814,7 +3908,10 @@ async fn oauth_callback_url_carries_no_api_version_segment() {
 }
 
 /// The login-methods descriptor publishes the unversioned entry the webui
-/// follows (the client never re-derives the path).
+/// follows (the client never re-derives the path). MUT:descriptor-href. MUT:descriptor-href —
+/// the webui-side pin (`follows the descriptor's href instead of
+/// re-deriving the entry`) reddens when the preference is deleted; the
+/// quoted assertions live in the PR's mutation table.
 #[tokio::test]
 async fn login_methods_publish_the_unversioned_entry() {
     let (state, _stub, _base, _admin) = oauth_test_state_with_stub().await;

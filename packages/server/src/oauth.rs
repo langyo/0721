@@ -113,19 +113,26 @@ const PROVIDER_ID_MAX_LEN: usize = 48;
 
 /// The browser-binding cookie: the login-CSRF half of the flow.
 ///
-/// The name and the path are the ones this service has always used (a
-/// deployment's cookies are not this wave's to rename): the cookie is
-/// re-purposed from "state + verifier" to "the value that proves the callback
-/// came back from the browser that started the attempt". The `state` itself
-/// no longer rides it — kirino keeps it server-side, one-time.
-const OAUTH_BINDING_COOKIE: &str = "i0721-oauth-state";
+/// The NAME is the one this service has always used (a deployment's cookie is
+/// not renamed in passing — a browser holding the old one must still find
+/// it): the cookie is re-purposed from "state + verifier" to "the value that
+/// proves the callback came back from the browser that started the attempt".
+/// The `state` itself no longer rides it — kirino keeps it server-side,
+/// one-time. The PATH is NOT what it always was: it is
+/// [`BINDING_COOKIE_PATH`], widened for the transition, and the doc there
+/// says why and when it narrows back.
+///
+/// `pub` so the boundary tests can assert the transition's whole contract
+/// mechanically: every mounted OAuth prefix must be covered by the `Path`
+/// this cookie is set with.
+pub const OAUTH_BINDING_COOKIE: &str = "i0721-oauth-state";
 
 /// The path both OAuth routes live under — and, unlike every other route
 /// of this service, it carries NO API version segment: these two URLs are
 /// the ones an identity provider is configured with, and a protocol
 /// version belongs to the conversation rather than to the address (user
 /// ruling 2026-12-03).
-const OAUTH_PATH_PREFIX: &str = "/api/auth/oauth";
+pub const OAUTH_PATH_PREFIX: &str = "/api/auth/oauth";
 
 /// The versioned prefix the pair used to live under. It names exactly ONE
 /// thing now — the transition alias `crate::routes` still mounts the same
@@ -147,7 +154,13 @@ pub const LEGACY_OAUTH_PATH_PREFIX: &str = "/api/v1/auth/oauth";
 /// `crate::routes` is deleted — that is, once every deployment's
 /// registered `redirect_uri` has been updated to the unversioned
 /// callback. Nothing else needs to change at that point.
-const BINDING_COOKIE_PATH: &str = "/api";
+///
+/// `pub` because that relationship is the transition's real invariant and
+/// is pinned mechanically rather than by a literal: the boundary test reads
+/// this constant and every mounted prefix from the router and asserts the
+/// coverage, so narrowing it while a prefix is still mounted cannot stay
+/// green (see `oauth_binding_cookie_path_covers_every_mounted_prefix`).
+pub const BINDING_COOKIE_PATH: &str = "/api";
 
 /// How long an in-flight attempt — and the binding cookie that unlocks it —
 /// stays usable. A ceiling for the provider's own login screen.

@@ -10,6 +10,13 @@
 //! serving). Every other former `/api/v1` route lives on as an RPC
 //! method (`rpc.rs`); unknown `/api` paths answer 404 JSON (the
 //! fallback's API-territory rule).
+//!
+//! One pair sits OUTSIDE the version segment: the OAuth redirect/callback
+//! pair is mounted at `/api/auth/oauth` (see `api::oauth_router`), because
+//! those two URLs are the ones an identity provider is configured with and
+//! a protocol version belongs to the conversation, not to the address. The
+//! old `/api/v1/auth/oauth` mount survives as a transition alias until
+//! every deployment's registered `redirect_uri` is updated.
 
 use axum::routing::get;
 use axum::Router;

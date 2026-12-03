@@ -853,6 +853,69 @@ describe("LoginView sso return address", () => {
   const SHARE_ADDRESS = "/shares?kind=image&page=2#top";
   const SHARE_ADDRESS_ENCODED = "%2Fshares%3Fkind%3Dimage%26page%3D2%23top";
 
+  it("follows the descriptor's href instead of re-deriving the entry", async () => {
+    // The server publishes every method's `href` in the family policy —
+    // it is the contract, built from the server's own route constant. A
+    // client that spells the path itself is how the callback kept its
+    // version segment for so long, so the descriptor must WIN over the
+    // local constant. The value here is deliberately unrelated to any
+    // real route: an entry derived locally can never produce it.
+    //
+    // MUT:descriptor-href — dropping the `published` lookup (always using
+    // the constant) navigates to `/api/auth/oauth/gh` and reddens this.
+    loginMethodsMock.mockResolvedValue({
+      password: false,
+      providers: [{ id: "gh", display_name: "GitHub", type: "builtin:github", icon: null }],
+      policy: {
+        version: 1,
+        mode: "federated",
+        password: false,
+        methods: [
+          { kind: "oauth", id: "gh", label: "GitHub", href: "/custom/entry", provider: "gh" },
+        ],
+      },
+    });
+    const { wrapper } = await mountView({});
+    await flushPromises();
+    expect(await navigateToProvider(wrapper)).toBe("/custom/entry");
+  });
+
+  it("keeps the descriptor's href and return_to together", async () => {
+    // The two must COMPOSE, not replace each other: the descriptor names
+    // the entry, the view still appends the return address it owns.
+    loginMethodsMock.mockResolvedValue({
+      password: false,
+      providers: [{ id: "gh", display_name: "GitHub", type: "builtin:github", icon: null }],
+      policy: {
+        version: 1,
+        mode: "federated",
+        password: false,
+        methods: [
+          { kind: "oauth", id: "gh", label: "GitHub", href: "/custom/entry", provider: "gh" },
+        ],
+      },
+    });
+    const { wrapper } = await mountView({ redirect: SHARE_ADDRESS });
+    await flushPromises();
+    expect(await navigateToProvider(wrapper)).toBe(
+      `/custom/entry?return_to=${SHARE_ADDRESS_ENCODED}`,
+    );
+  });
+
+  it("falls back to the local entry when the descriptor publishes no method", async () => {
+    // The counterpart: a payload without a policy document (an older
+    // server, or the login-less default the view synthesises when
+    // login-methods is unreachable) still navigates — to the constant,
+    // which names the canonical unversioned route.
+    loginMethodsMock.mockResolvedValue({
+      password: false,
+      providers: [{ id: "gh", display_name: "GitHub", type: "builtin:github", icon: null }],
+    });
+    const { wrapper } = await mountView({});
+    await flushPromises();
+    expect(await navigateToProvider(wrapper)).toBe("/api/auth/oauth/gh");
+  });
+
   it("carries the login route's redirect onto the provider entry as return_to", async () => {
     // The owner's report: "after confirming the login it never jumps back
     // to the previous page". The router bounced this visitor to
