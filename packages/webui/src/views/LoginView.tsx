@@ -271,7 +271,18 @@ export default defineComponent({
     }
 
     function signInWith(providerId: string): void {
-      const entry = `/api/v1/auth/oauth/${encodeURIComponent(providerId)}`;
+      // The descriptor is the contract: the server publishes each method's
+      // `href` (built from its own route constant), so the entry path is
+      // never re-derived here — a client that spelled the path itself is
+      // how the callback kept its version segment. The fallback names the
+      // canonical unversioned route for a payload without the policy
+      // document (the login-less default above, or an older server).
+      const published = methods.value?.policy?.methods.find(
+        (method) => method.kind === "oauth" && method.id === providerId,
+      );
+      const entry = published
+        ? published.href
+        : `/api/auth/oauth/${encodeURIComponent(providerId)}`;
       const back = returnTo();
       // Encoded ONCE here, decoded once by the server. An older server
       // that does not know the parameter ignores it and lands on `/`.

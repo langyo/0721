@@ -455,10 +455,10 @@ describe("LoginView channel segment group (family login panel)", () => {
       const flow = wrapper.getComponent(HkLoginFlow);
       flow.vm.$emit("sso-click", "gh");
       await flushPromises();
-      expect(href.setter).toHaveBeenCalledWith("/api/v1/auth/oauth/gh");
+      expect(href.setter).toHaveBeenCalledWith("/api/auth/oauth/gh");
       flow.vm.$emit("sso-click", "erp");
       await flushPromises();
-      expect(href.setter).toHaveBeenCalledWith("/api/v1/auth/oauth/erp");
+      expect(href.setter).toHaveBeenCalledWith("/api/auth/oauth/erp");
     } finally {
       href.restore();
     }
@@ -682,7 +682,7 @@ describe("LoginView channel segment group (family login panel)", () => {
       expect(wrapper.getComponent(HkLoginFlow).props("modelValue")).toBe("gh");
       wrapper.getComponent(HkLoginFlow).vm.$emit("sso-click", "gh");
       await flushPromises();
-      expect(href.setter).toHaveBeenCalledWith("/api/v1/auth/oauth/gh");
+      expect(href.setter).toHaveBeenCalledWith("/api/auth/oauth/gh");
     } finally {
       href.restore();
     }
@@ -764,10 +764,10 @@ describe("LoginView channel segment group (family login panel)", () => {
       const flow = wrapper.getComponent(HkLoginFlow);
       flow.vm.$emit("sso-click", "erp");
       await flushPromises();
-      expect(href.setter).toHaveBeenCalledWith("/api/v1/auth/oauth/erp");
+      expect(href.setter).toHaveBeenCalledWith("/api/auth/oauth/erp");
       flow.vm.$emit("sso-click", "gh");
       await flushPromises();
-      expect(href.setter).toHaveBeenCalledWith("/api/v1/auth/oauth/gh");
+      expect(href.setter).toHaveBeenCalledWith("/api/auth/oauth/gh");
     } finally {
       href.restore();
     }
@@ -791,7 +791,7 @@ describe("LoginView sso lane (family panel)", () => {
     try {
       wrapper.getComponent(HkLoginFlow).vm.$emit("sso-click", "erp");
       await flushPromises();
-      expect(href.setter).toHaveBeenCalledWith("/api/v1/auth/oauth/erp");
+      expect(href.setter).toHaveBeenCalledWith("/api/auth/oauth/erp");
     } finally {
       href.restore();
     }
@@ -853,6 +853,69 @@ describe("LoginView sso return address", () => {
   const SHARE_ADDRESS = "/shares?kind=image&page=2#top";
   const SHARE_ADDRESS_ENCODED = "%2Fshares%3Fkind%3Dimage%26page%3D2%23top";
 
+  it("follows the descriptor's href instead of re-deriving the entry", async () => {
+    // The server publishes every method's `href` in the family policy —
+    // it is the contract, built from the server's own route constant. A
+    // client that spells the path itself is how the callback kept its
+    // version segment for so long, so the descriptor must WIN over the
+    // local constant. The value here is deliberately unrelated to any
+    // real route: an entry derived locally can never produce it.
+    //
+    // MUT:descriptor-href — dropping the `published` lookup (always using
+    // the constant) navigates to `/api/auth/oauth/gh` and reddens this.
+    loginMethodsMock.mockResolvedValue({
+      password: false,
+      providers: [{ id: "gh", display_name: "GitHub", type: "builtin:github", icon: null }],
+      policy: {
+        version: 1,
+        mode: "federated",
+        password: false,
+        methods: [
+          { kind: "oauth", id: "gh", label: "GitHub", href: "/custom/entry", provider: "gh" },
+        ],
+      },
+    });
+    const { wrapper } = await mountView({});
+    await flushPromises();
+    expect(await navigateToProvider(wrapper)).toBe("/custom/entry");
+  });
+
+  it("keeps the descriptor's href and return_to together", async () => {
+    // The two must COMPOSE, not replace each other: the descriptor names
+    // the entry, the view still appends the return address it owns.
+    loginMethodsMock.mockResolvedValue({
+      password: false,
+      providers: [{ id: "gh", display_name: "GitHub", type: "builtin:github", icon: null }],
+      policy: {
+        version: 1,
+        mode: "federated",
+        password: false,
+        methods: [
+          { kind: "oauth", id: "gh", label: "GitHub", href: "/custom/entry", provider: "gh" },
+        ],
+      },
+    });
+    const { wrapper } = await mountView({ redirect: SHARE_ADDRESS });
+    await flushPromises();
+    expect(await navigateToProvider(wrapper)).toBe(
+      `/custom/entry?return_to=${SHARE_ADDRESS_ENCODED}`,
+    );
+  });
+
+  it("falls back to the local entry when the descriptor publishes no method", async () => {
+    // The counterpart: a payload without a policy document (an older
+    // server, or the login-less default the view synthesises when
+    // login-methods is unreachable) still navigates — to the constant,
+    // which names the canonical unversioned route.
+    loginMethodsMock.mockResolvedValue({
+      password: false,
+      providers: [{ id: "gh", display_name: "GitHub", type: "builtin:github", icon: null }],
+    });
+    const { wrapper } = await mountView({});
+    await flushPromises();
+    expect(await navigateToProvider(wrapper)).toBe("/api/auth/oauth/gh");
+  });
+
   it("carries the login route's redirect onto the provider entry as return_to", async () => {
     // The owner's report: "after confirming the login it never jumps back
     // to the previous page". The router bounced this visitor to
@@ -861,7 +924,7 @@ describe("LoginView sso return address", () => {
     // MUT:M6 — never appending return_to reddens this test.
     const { wrapper } = await mountSso({ redirect: SHARE_ADDRESS });
     expect(await navigateToProvider(wrapper)).toBe(
-      `/api/v1/auth/oauth/gh?return_to=${SHARE_ADDRESS_ENCODED}`,
+      `/api/auth/oauth/gh?return_to=${SHARE_ADDRESS_ENCODED}`,
     );
   });
 
@@ -873,7 +936,7 @@ describe("LoginView sso return address", () => {
     // string instead of a path.
     const { wrapper } = await mountSso({ redirect: SHARE_ADDRESS });
     const target = new URL(await navigateToProvider(wrapper), "http://res.test");
-    expect(target.pathname).toBe("/api/v1/auth/oauth/gh");
+    expect(target.pathname).toBe("/api/auth/oauth/gh");
     expect(target.hash).toBe("");
     expect([...target.searchParams.keys()]).toEqual(["return_to"]);
     expect(target.searchParams.get("return_to")).toBe(SHARE_ADDRESS);
@@ -884,7 +947,7 @@ describe("LoginView sso return address", () => {
     // it was before the parameter existed.
     const { wrapper } = await mountSso({});
     const target = await navigateToProvider(wrapper);
-    expect(target).toBe("/api/v1/auth/oauth/gh");
+    expect(target).toBe("/api/auth/oauth/gh");
     expect(target).not.toContain("return_to");
   });
 
@@ -901,7 +964,7 @@ describe("LoginView sso return address", () => {
     // the predicate is the family's, the same rule on both sides.
     const { wrapper } = await mountSso({ redirect });
     const target = await navigateToProvider(wrapper);
-    expect(target).toBe("/api/v1/auth/oauth/gh");
+    expect(target).toBe("/api/auth/oauth/gh");
   });
 
   it("ignores a repeated redirect parameter", async () => {
@@ -913,7 +976,7 @@ describe("LoginView sso return address", () => {
     await router.push({ path: "/login", query: { redirect: ["/files", "//evil.example/x"] } });
     await flushPromises();
     expect(router.currentRoute.value.query.redirect).toEqual(["/files", "//evil.example/x"]);
-    expect(await navigateToProvider(wrapper)).toBe("/api/v1/auth/oauth/gh");
+    expect(await navigateToProvider(wrapper)).toBe("/api/auth/oauth/gh");
   });
 });
 
