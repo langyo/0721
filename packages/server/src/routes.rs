@@ -61,6 +61,24 @@ pub fn router(state: AppState) -> Router {
         .route("/api/mcp/sse", get(crate::mcp::sse))
         .route("/api/mcp/message", axum::routing::post(crate::mcp::message))
         .nest("/api/v1", api::router())
+        // The OAuth pair sits OUTSIDE the version segment: those two URLs
+        // are the ones a third party (the identity provider) is configured
+        // with, and a protocol version belongs to the conversation rather
+        // than to the address (user ruling 2026-12-03).
+        .nest("/api/auth/oauth", api::oauth_router())
+        // The transition alias, and ONLY for the transition: a deployment
+        // whose IdP registration still names the versioned callback would
+        // otherwise fail its sign-in with a 404 at the provider — the one
+        // error nobody sees from this side. Same two handlers, so the old
+        // address cannot drift from the new one.
+        //
+        // Removal condition: once every deployment's registered
+        // `redirect_uri` has been updated to the unversioned callback,
+        // delete this nest and narrow the binding cookie's `Path` from
+        // `/api` back to `OAUTH_PATH_PREFIX` (see `crate::oauth`). The
+        // prefix comes from the one constant, so the alias cannot be
+        // spelled differently in two places.
+        .nest(crate::oauth::LEGACY_OAUTH_PATH_PREFIX, api::oauth_router())
         .route("/", get(static_files::serve_root))
         .route("/assets/{*path}", get(static_files::serve_asset))
         .fallback(static_files::fallback)

@@ -38,16 +38,16 @@
 //!
 //! ## Flow
 //!
-//! `GET /api/v1/auth/oauth/{provider}` parks an attempt (kirino mints the
+//! `GET /api/auth/oauth/{provider}` parks an attempt (kirino mints the
 //! one-time `state`, the PKCE verifier and the OIDC `nonce`; this service
 //! adds a per-attempt browser binding), plants the binding in an HttpOnly
-//! cookie scoped to `/api/v1/auth/oauth` (600 s), and 302s to the provider's
-//! authorize endpoint. The callback presents the binding back to kirino's
-//! `finish`, which spends the `state` exactly once, refuses an attempt from
-//! another browser or minted for another provider, exchanges the code with
-//! the verifier, reads the identity, and hands back a `RelayLogin`. The
-//! subject then goes through `find_or_create_user` and the ordinary session
-//! cookie is planted.
+//! cookie scoped to `/api` (600 s; see `BINDING_COOKIE_PATH`), and 302s to
+//! the provider's authorize endpoint. The callback presents the binding back
+//! to kirino's `finish`, which spends the `state` exactly once, refuses an
+//! attempt from another browser or minted for another provider, exchanges
+//! the code with the verifier, reads the identity, and hands back a
+//! `RelayLogin`. The subject then goes through `find_or_create_user` and the
+//! ordinary session cookie is planted.
 //!
 //! The attempt also carries the return address the start route was asked
 //! for (`?return_to=<path>`): validated at the entrance, parked beside the
@@ -120,8 +120,34 @@ const PROVIDER_ID_MAX_LEN: usize = 48;
 /// no longer rides it — kirino keeps it server-side, one-time.
 const OAUTH_BINDING_COOKIE: &str = "i0721-oauth-state";
 
-/// The path both OAuth routes live under; the binding cookie is scoped to it.
-const OAUTH_PATH_PREFIX: &str = "/api/v1/auth/oauth";
+/// The path both OAuth routes live under — and, unlike every other route
+/// of this service, it carries NO API version segment: these two URLs are
+/// the ones an identity provider is configured with, and a protocol
+/// version belongs to the conversation rather than to the address (user
+/// ruling 2026-12-03).
+const OAUTH_PATH_PREFIX: &str = "/api/auth/oauth";
+
+/// The versioned prefix the pair used to live under. It names exactly ONE
+/// thing now — the transition alias `crate::routes` still mounts the same
+/// two handlers on — because the registered `redirect_uri` of an
+/// already-configured deployment names it. Nothing else in this flow may
+/// build a URL from it: the address a provider is told about is
+/// [`OAUTH_PATH_PREFIX`], whatever entrance the browser used.
+pub const LEGACY_OAUTH_PATH_PREFIX: &str = "/api/v1/auth/oauth";
+
+/// The `Path` the browser-binding cookie is set with.
+///
+/// `/api` covers BOTH prefixes (the unversioned pair and the transition
+/// alias), which is what the transition needs: a flow started through the
+/// alias must find its binding at the callback even after the start route
+/// moved. One cookie with a slightly wider path, never two `Set-Cookie`
+/// headers for one value.
+///
+/// This narrows back to [`OAUTH_PATH_PREFIX`] when the alias in
+/// `crate::routes` is deleted — that is, once every deployment's
+/// registered `redirect_uri` has been updated to the unversioned
+/// callback. Nothing else needs to change at that point.
+const BINDING_COOKIE_PATH: &str = "/api";
 
 /// How long an in-flight attempt — and the binding cookie that unlocks it —
 /// stays usable. A ceiling for the provider's own login screen.
@@ -1029,7 +1055,10 @@ fn landing(return_to: Option<&str>) -> String {
     safe_return_to(return_to).unwrap_or_else(|| OAUTH_LANDING.to_owned())
 }
 
-/// `GET /api/v1/auth/oauth/{provider}` — the redirect entry.
+/// `GET /api/auth/oauth/{provider}` — the redirect entry.
+///
+/// Mounted twice while the versioned alias lives (`crate::routes`): the
+/// same handler, so the alias cannot drift from the canonical address.
 ///
 /// `?return_to=<path>` names where the browser wants to land once the
 /// sign-in completes (the login page forwards the address the SPA router
@@ -1091,7 +1120,8 @@ pub async fn redirect(
         .into_response()
 }
 
-/// `GET /api/v1/auth/oauth/{provider}/callback` — the return leg.
+/// `GET /api/auth/oauth/{provider}/callback` — the return leg. Mounted
+/// beside `redirect`, on both the canonical and the transition prefix.
 pub async fn callback(
     State(state): State<AppState>,
     Path(provider): Path<String>,
@@ -1452,6 +1482,8 @@ pub async fn find_or_create_user(
 
 /// The start route a method row navigates to (the browser leg, same-origin).
 fn method_href(provider_id: &str) -> String {
+    // The canonical (unversioned) entry: the webui follows this href when
+    // the descriptor carries one, so the client never re-derives the path.
     format!("{OAUTH_PATH_PREFIX}/{}", urlencoding::encode(provider_id))
 }
 
@@ -1705,16 +1737,21 @@ fn getrandom_bytes(buffer: &mut [u8]) {
 
 /// The binding cookie. `max_age` 0 clears it.
 fn binding_cookie(value: &str, max_age: u64) -> String {
+    // The path is `BINDING_COOKIE_PATH`, not `OAUTH_PATH_PREFIX`: while the
+    // alias exists the SAME cookie must be readable on both, and two
+    // `Set-Cookie` headers for one value would be worse than one slightly
+    // wider path. Narrow it back the day the alias goes.
     format!(
         "{OAUTH_BINDING_COOKIE}={value}; Max-Age={max_age}; HttpOnly; SameSite=Lax; \
-         Path={OAUTH_PATH_PREFIX}"
+         Path={BINDING_COOKIE_PATH}"
     )
 }
 
 fn cleared_binding_cookie() -> header::HeaderValue {
+    // Same path as the cookie it clears, or the clear would be a no-op.
     let cleared = format!(
         "{OAUTH_BINDING_COOKIE}=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; \
-         HttpOnly; SameSite=Lax; Path={OAUTH_PATH_PREFIX}"
+         HttpOnly; SameSite=Lax; Path={BINDING_COOKIE_PATH}"
     );
     cleared
         .parse()

@@ -1862,7 +1862,7 @@ impl ProviderStub {
                         *stub.authorize_hits.lock().unwrap() += 1;
                         let state = q.get("state").cloned().unwrap_or_default();
                         let redirect =
-                            format!("http://res.test/api/v1/auth/oauth/stub/callback?code=CODE123&state={state}");
+                            format!("http://res.test/api/auth/oauth/stub/callback?code=CODE123&state={state}");
                         axum::response::Redirect::to(&redirect)
                     }
                 }),
@@ -2108,7 +2108,7 @@ async fn oauth_login_round_from(state: &AppState, start: &str) -> axum::http::Re
 /// One full OAuth round against the stub with nothing on the start route's
 /// query (the shape every pre-existing case was written against).
 async fn oauth_login_round(state: &AppState) -> axum::http::Response<Body> {
-    oauth_login_round_from(state, "/api/v1/auth/oauth/stub").await
+    oauth_login_round_from(state, "/api/auth/oauth/stub").await
 }
 
 /// Every `Set-Cookie` header a response carries, in order.
@@ -2141,7 +2141,7 @@ async fn oauth_end_to_end_against_a_local_stub_provider() {
     let response = app(&state)
         .oneshot(
             Request::builder()
-                .uri("/api/v1/auth/oauth/stub")
+                .uri("/api/auth/oauth/stub")
                 .header(header::HOST, "res.test")
                 .body(Body::empty())
                 .unwrap(),
@@ -2169,10 +2169,14 @@ async fn oauth_end_to_end_against_a_local_stub_provider() {
         "the flow cookie lives 600 s"
     );
     assert!(cookie.contains("SameSite=Lax"));
-    // The cookie keeps its name and path; its VALUE is now the browser
-    // binding (an opaque 32-byte hex value), never a state or a verifier.
+    // The cookie keeps its name; its VALUE is now the browser binding (an
+    // opaque 32-byte hex value), never a state or a verifier. Its path
+    // covers BOTH prefixes for the length of the transition aliasing
+    // (`/api`), so a flow started on either address finds the binding at
+    // the callback; it narrows to `/api/auth/oauth` when the alias goes.
     assert!(cookie.starts_with("i0721-oauth-state="));
-    assert!(cookie.contains("Path=/api/v1/auth/oauth"));
+    assert!(cookie.contains("Path=/api"), "path: {cookie}");
+    assert!(!cookie.contains("Path=/api/"), "path: {cookie}");
     let cookie_value = cookie.split(';').next().unwrap();
     let binding = cookie_value
         .strip_prefix("i0721-oauth-state=")
@@ -2219,7 +2223,7 @@ async fn oauth_end_to_end_against_a_local_stub_provider() {
         .to_str()
         .unwrap()
         .to_owned();
-    assert!(back.starts_with("http://res.test/api/v1/auth/oauth/stub/callback"));
+    assert!(back.starts_with("http://res.test/api/auth/oauth/stub/callback"));
     // Drive the callback by its REAL redirected URI (query carries the
     // provider-echoed state + code).
     let callback = back.trim_start_matches("http://res.test").to_owned();
@@ -2320,6 +2324,86 @@ async fn oauth_second_login_is_idempotent() {
     );
 }
 
+// ── the transition alias (the versioned prefix) ────────────────────────
+
+/// The OLD, versioned address still completes a FULL sign-in.
+///
+/// This is the alias's whole contract: a deployment whose identity
+/// provider was registered against
+/// `…/api/v1/auth/oauth/<provider>/callback` keeps working while its
+/// operator updates that registration — and it works through the SAME
+/// handlers, so the two addresses cannot drift. Without the alias mount
+/// this flow would end in a 404 at the provider, which nobody sees from
+/// this side.
+///
+/// MUT:alias-mount — deleting the `.nest("/api/v1/auth/oauth", …)` line in
+/// `routes.rs` turns the first assertion red (the start route stops
+/// answering 302).
+#[tokio::test]
+async fn oauth_legacy_versioned_alias_still_completes_a_full_flow() {
+    let (state, _stub, _base, _admin) = oauth_test_state_with_stub().await;
+
+    // Start on the LEGACY prefix. `oauth_login_round_from` asserts the 302
+    // and reads the binding cookie off it; its browser leg then follows
+    // whatever callback the provider was told about — which is the
+    // canonical one, so this pins exactly the transition's mixed reality:
+    // a legacy entry whose callback has already moved.
+    let response = oauth_login_round_from(&state, "/api/v1/auth/oauth/stub").await;
+    assert_eq!(
+        response.status(),
+        StatusCode::FOUND,
+        "the alias starts a sign-in like the canonical address does"
+    );
+    assert_eq!(location_of(&response), "/");
+    assert_eq!(
+        state.store.count_users().await.unwrap(),
+        2,
+        "the seeded admin plus the account the alias flow minted"
+    );
+
+    // The other direction: a callback driven at the LEGACY path, with the
+    // start leg's binding — the address a stale IdP registration actually
+    // calls back on. Same handlers, so it resolves the same attempt.
+    let redirect = app(&state)
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/auth/oauth/stub")
+                .header(header::HOST, "res.test")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(redirect.status(), StatusCode::FOUND);
+    let binding = flow_cookie(&redirect);
+    let back = browser_round(&location_of(&redirect)).await;
+    // The provider calls back where IT was told (canonical); rewrite that
+    // to the legacy prefix to stand in for a registration that still names
+    // it, and present the binding the legacy start leg planted.
+    let legacy_back = back.replace(
+        "/api/auth/oauth/stub/callback",
+        "/api/v1/auth/oauth/stub/callback",
+    );
+    assert_ne!(legacy_back, back, "the callback was rewritten: {back}");
+    let response = app(&state)
+        .oneshot(
+            Request::builder()
+                .uri(legacy_back)
+                .header(header::HOST, "res.test")
+                .header(header::COOKIE, format!("i0721-oauth-state={binding}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        response.status(),
+        StatusCode::FOUND,
+        "the legacy callback leg still spends the attempt"
+    );
+    assert_eq!(location_of(&response), "/");
+}
+
 // ── the return address (`?return_to=`) ─────────────────────────────────
 
 /// The owner's report: "after confirming the login it never jumps back to
@@ -2333,7 +2417,7 @@ async fn oauth_sign_in_returns_to_the_requested_path() {
     let (state, _stub, _base, _admin) = oauth_test_state_with_stub().await;
     let response = oauth_login_round_from(
         &state,
-        "/api/v1/auth/oauth/stub?return_to=%2Fs%2Fshare-me%3Fdownload%3D1",
+        "/api/auth/oauth/stub?return_to=%2Fs%2Fshare-me%3Fdownload%3D1",
     )
     .await;
 
@@ -2383,8 +2467,7 @@ async fn oauth_sign_in_drops_a_return_address_that_leaves_the_origin() {
     ];
     for (raw, why) in refused {
         let response =
-            oauth_login_round_from(&state, &format!("/api/v1/auth/oauth/stub?return_to={raw}"))
-                .await;
+            oauth_login_round_from(&state, &format!("/api/auth/oauth/stub?return_to={raw}")).await;
         assert_eq!(response.status(), StatusCode::FOUND, "{why} ({raw:?})");
         assert_eq!(
             location_of(&response),
@@ -2407,7 +2490,7 @@ async fn oauth_sign_in_drops_a_return_address_that_leaves_the_origin() {
 /// carries a non-ASCII address, which `HeaderValue::to_str` refuses to read.
 #[tokio::test]
 async fn oauth_return_address_in_awkward_query_shapes() {
-    const START: &str = "/api/v1/auth/oauth/stub";
+    const START: &str = "/api/auth/oauth/stub";
     let (state, _stub, _base, _admin) = oauth_test_state_with_stub().await;
     let cases: [(&str, &str, &str); 6] = [
         (
@@ -2464,7 +2547,7 @@ async fn oauth_start_keeps_the_return_address_out_of_the_browser_leg() {
     let redirect = app(&state)
         .oneshot(
             Request::builder()
-                .uri("/api/v1/auth/oauth/stub?return_to=%2Fs%2Fprivate-marker")
+                .uri("/api/auth/oauth/stub?return_to=%2Fs%2Fprivate-marker")
                 .header(header::HOST, "res.test")
                 .body(Body::empty())
                 .unwrap(),
@@ -3222,7 +3305,7 @@ async fn oauth_callback_rejects_a_wrong_state() {
     let response = app(&state)
         .oneshot(
             Request::builder()
-                .uri("/api/v1/auth/oauth/stub/callback?code=CODE123&state=forged")
+                .uri("/api/auth/oauth/stub/callback?code=CODE123&state=forged")
                 .header(header::HOST, "res.test")
                 .header(header::COOKIE, "i0721-oauth-state=realstate.realverifier")
                 .body(Body::empty())
@@ -3239,7 +3322,7 @@ async fn oauth_redirect_refuses_unknown_providers() {
     let response = app(&state)
         .oneshot(
             Request::builder()
-                .uri("/api/v1/auth/oauth/definitely-not")
+                .uri("/api/auth/oauth/definitely-not")
                 .header(header::HOST, "res.test")
                 .body(Body::empty())
                 .unwrap(),
@@ -3588,7 +3671,7 @@ async fn oauth_redirect_uri_follows_the_public_origin() {
     let response = app(&state)
         .oneshot(
             Request::builder()
-                .uri("/api/v1/auth/oauth/stub")
+                .uri("/api/auth/oauth/stub")
                 .header(header::HOST, "irrelevant.example")
                 .body(Body::empty())
                 .unwrap(),
@@ -3605,7 +3688,7 @@ async fn oauth_redirect_uri_follows_the_public_origin() {
         .to_owned();
     // The SAME encoding the server's urlencode applies.
     let mut serializer = url::form_urlencoded::Serializer::new(String::new());
-    serializer.append_pair("", &format!("{origin}/api/v1/auth/oauth/stub/callback"));
+    serializer.append_pair("", &format!("{origin}/api/auth/oauth/stub/callback"));
     let encoded = serializer.finish().trim_start_matches('=').to_owned();
     assert!(
         location.contains(&encoded),
@@ -3615,7 +3698,7 @@ async fn oauth_redirect_uri_follows_the_public_origin() {
 
 /// The redirect URI joins on ONE slash no matter how the origin was spelled:
 /// a `I0721_PUBLIC_ORIGIN` with a pasted trailing slash, and a `Host` header
-/// that carries one, must not produce `…//api/v1/auth/oauth/…/callback`.
+/// that carries one, must not produce `…//api/auth/oauth/…/callback`.
 #[tokio::test]
 async fn callback_uri_has_no_double_slash_for_either_origin_source() {
     let (mut state, _stub, base, _admin) = oauth_test_state_with_stub().await;
@@ -3627,7 +3710,7 @@ async fn callback_uri_has_no_double_slash_for_either_origin_source() {
     let response = app(&state)
         .oneshot(
             Request::builder()
-                .uri("/api/v1/auth/oauth/stub")
+                .uri("/api/auth/oauth/stub")
                 .header(header::HOST, "irrelevant.example")
                 .body(Body::empty())
                 .unwrap(),
@@ -3643,11 +3726,117 @@ async fn callback_uri_has_no_double_slash_for_either_origin_source() {
         .unwrap()
         .to_owned();
     let mut serializer = url::form_urlencoded::Serializer::new(String::new());
-    serializer.append_pair("", &format!("{base}/api/v1/auth/oauth/stub/callback"));
+    serializer.append_pair("", &format!("{base}/api/auth/oauth/stub/callback"));
     let encoded = serializer.finish().trim_start_matches('=').to_owned();
     assert!(
         location.contains(&encoded),
         "the redirect_uri has exactly one slash: {location}"
+    );
+}
+
+/// The `redirect_uri` the server hands the identity provider carries NO
+/// API version segment.
+///
+/// This is the whole point of the move (user ruling 2026-12-03: a
+/// protocol version belongs to the conversation, not to the address):
+/// the callback URL is configured INTO a third party, so it is the one
+/// URL of this service that must not name `/api/v1`. Two surfaces are
+/// pinned — the query parameter of the 302, and the URI the callback
+/// leg itself reports.
+///
+/// MUT:legacy-callback-url — restoring the old constant
+/// (`const OAUTH_PATH_PREFIX: &str = "/api/v1/auth/oauth";` in
+/// `oauth.rs`) turns BOTH assertions red; that mutation is recorded in
+/// the PR body.
+#[tokio::test]
+async fn oauth_callback_url_carries_no_api_version_segment() {
+    let (state, _stub, _base, _admin) = oauth_test_state_with_stub().await;
+
+    let response = app(&state)
+        .oneshot(
+            Request::builder()
+                .uri("/api/auth/oauth/stub")
+                .header(header::HOST, "res.test")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FOUND);
+    let location = location_of(&response);
+
+    // The authorize URL carries the redirect_uri percent-encoded; decode
+    // the `redirect_uri` parameter back to the literal address.
+    let authorize = url::Url::parse(&location).expect("the authorize URL parses");
+    let redirect_uri = authorize
+        .query_pairs()
+        .find(|(key, _)| key == "redirect_uri")
+        .map(|(_, value)| value.into_owned())
+        .expect("the authorize URL names a redirect_uri");
+
+    assert!(
+        redirect_uri.contains("/api/auth/oauth/stub/callback"),
+        "the redirect_uri is the unversioned callback: {redirect_uri}"
+    );
+    assert!(
+        !redirect_uri.contains("/api/v1/"),
+        "the address a third party is configured with carries no API version: {redirect_uri}"
+    );
+    assert_eq!(
+        redirect_uri, "http://res.test/api/auth/oauth/stub/callback",
+        "the redirect_uri is exactly the canonical callback"
+    );
+
+    // Same surface through the other reader: a legacy entry hands the
+    // provider the SAME unversioned callback (the alias is a mount, not a
+    // second contract).
+    let legacy = app(&state)
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/auth/oauth/stub")
+                .header(header::HOST, "res.test")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(legacy.status(), StatusCode::FOUND);
+    let legacy_authorize = url::Url::parse(&location_of(&legacy)).unwrap();
+    let legacy_redirect = legacy_authorize
+        .query_pairs()
+        .find(|(key, _)| key == "redirect_uri")
+        .map(|(_, value)| value.into_owned())
+        .expect("the legacy entry names a redirect_uri too");
+    assert_eq!(
+        legacy_redirect, redirect_uri,
+        "both entrances report the same unversioned callback"
+    );
+}
+
+/// The login-methods descriptor publishes the unversioned entry the webui
+/// follows (the client never re-derives the path).
+#[tokio::test]
+async fn login_methods_publish_the_unversioned_entry() {
+    let (state, _stub, _base, _admin) = oauth_test_state_with_stub().await;
+    let response = app(&state)
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/auth/login-methods")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), 65536)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let method = &json["policy"]["methods"][0];
+    assert_eq!(method["href"], "/api/auth/oauth/stub");
+    assert!(
+        !method["href"].as_str().unwrap().contains("/api/v1/"),
+        "the entry the login page follows is unversioned: {method}"
     );
 }
 
@@ -3714,7 +3903,7 @@ async fn oauth_state_cannot_cross_providers() {
     let redirect = app(&state)
         .oneshot(
             Request::builder()
-                .uri("/api/v1/auth/oauth/stub")
+                .uri("/api/auth/oauth/stub")
                 .header(header::HOST, "res.test")
                 .body(Body::empty())
                 .unwrap(),
@@ -3743,7 +3932,7 @@ async fn oauth_state_cannot_cross_providers() {
         .oneshot(
             Request::builder()
                 .uri(format!(
-                    "/api/v1/auth/oauth/other/callback?code=CODE123&state={state_param}"
+                    "/api/auth/oauth/other/callback?code=CODE123&state={state_param}"
                 ))
                 .header(header::HOST, "res.test")
                 .header(header::COOKIE, format!("i0721-oauth-state={flow_value}"))
@@ -3938,7 +4127,7 @@ async fn login_methods_publishes_a_validated_family_policy() {
     assert_eq!(methods[0]["id"], "stub");
     assert_eq!(methods[0]["provider"], "stub");
     assert_eq!(methods[0]["label"], "Stub SSO");
-    assert_eq!(methods[0]["href"], "/api/v1/auth/oauth/stub");
+    assert_eq!(methods[0]["href"], "/api/auth/oauth/stub");
 
     // One catalog, two renderings: the legacy array and the policy agree.
     let legacy = json["providers"].as_array().unwrap();
@@ -4516,7 +4705,7 @@ async fn oauth_callback_refuses_a_foreign_browser_and_a_replayed_state() {
     let redirect = app(&state)
         .oneshot(
             Request::builder()
-                .uri("/api/v1/auth/oauth/stub")
+                .uri("/api/auth/oauth/stub")
                 .header(header::HOST, "res.test")
                 .body(Body::empty())
                 .unwrap(),
@@ -4574,7 +4763,7 @@ async fn oauth_callback_refuses_a_foreign_browser_and_a_replayed_state() {
     let redirect = app(&state)
         .oneshot(
             Request::builder()
-                .uri("/api/v1/auth/oauth/stub")
+                .uri("/api/auth/oauth/stub")
                 .header(header::HOST, "res.test")
                 .body(Body::empty())
                 .unwrap(),
