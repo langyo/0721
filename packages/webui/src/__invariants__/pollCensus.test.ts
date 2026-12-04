@@ -58,6 +58,30 @@ const SRC = resolve(HERE, "..");
 const WEBUI = resolve(SRC, "..");
 const REPO = resolve(WEBUI, "..", "..");
 
+/**
+ * The commit this slice migrated FROM — `390722d`, the parent of the migration
+ * PR (#77), i.e. the branch point of the census.
+ *
+ * The derivation below MUST run on that snapshot. It used to run on
+ * `origin/master`, which is a MOVING target: measured on this repo, the same
+ * `git grep -l "usePageRefresh(" -- packages/webui/src` returns
+ *   - 13 hits at `390722d` (the state the table was built from): the 10 view
+ *     pages plus the fork's own module and two tests, which the derivation
+ *     below filters out by hand; and
+ *   - 2 hits at `c4a2ea1` (#77 merged — the migration itself deleted every
+ *     view call, leaving only this census's own table and test files).
+ * (So "10 → 0" is the VIEW-only count; the raw count is 13 → 2.)
+ * So deriving from `origin/master` made the pin fail the moment its own PR
+ * landed: the roster compared the table against a tree that no longer had any
+ * of those pages. A pin whose reference moves with the merge it guards is not
+ * a pin. The abbreviated SHA is resolved against the object database on every
+ * run; it is unambiguous today (exactly one object matches) and lives in every
+ * clone that has master's history. Should it ever become ambiguous, the
+ * derivation below THROWS rather than guessing (fail-closed), so the pin can
+ * only go red for a stated reason, never green by accident.
+ */
+const MIGRATION_BASE = "390722d";
+
 function walk(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {
     const full = join(dir, entry);
@@ -244,25 +268,29 @@ describe("each migrated page matches its disposition", () => {
   it("MUT:table-drift — the table is exactly the pages that called the old fork", () => {
     // Re-derived from the branch point rather than trusted: the roster in the
     // table must equal what `git grep` finds at the commit this slice
-    // migrated from. `git` is available in the workspace (the repo is a
-    // worktree, so the object database is the main checkout's).
+    // migrated from — `MIGRATION_BASE`, never `origin/master` (see its doc
+    // comment: the latter stops matching as soon as the migration merges).
+    // `git` is available in the workspace (the repo is a worktree, so the
+    // object database is the main checkout's).
     const listed = new Set<string>();
     for (const name of ["usePageRefresh("]) {
       let out = "";
       try {
         out = execFileSync(
           "git",
-          ["grep", "-l", name, "origin/master", "--", "packages/webui/src"],
+          ["grep", "-l", name, MIGRATION_BASE, "--", "packages/webui/src"],
           { cwd: REPO, encoding: "utf-8" },
         );
-        } catch (err) {
+      } catch (err) {
         // FAIL CLOSED (R2 S3): a checkout without git history (shallow CI
         // clone, an exported tarball) used to `return` here — the test then
         // passed having asserted nothing, so the roster went unverified
         // exactly where verification was most likely to be absent. If the
         // derivation cannot run, say so loudly instead of reporting green.
+        // An unresolvable MIGRATION_BASE (object missing from the clone)
+        // is the same failure: unknown roster ≠ empty roster.
         throw new Error(
-          `MUT:table-drift cannot derive the roster (git grep at origin/master failed): ` +
+          `MUT:table-drift cannot derive the roster (git grep at ${MIGRATION_BASE} failed): ` +
             `${err instanceof Error ? err.message : String(err)}`,
         );
       }
