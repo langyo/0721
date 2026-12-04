@@ -1,15 +1,17 @@
 import {
-  HkEmptyState,
+  HkAuthCard,
   HkLoginFlow,
   HkStatusBar,
   hkCentralAuthMarkSrc,
   hkCentralAuthName,
   hkIsSameOriginPath,
   hkProviderLabelIsId,
+  isKnownOAuthErrorCode,
+  oauthErrorText,
   useToast,
   type HkLoginChannel,
 } from "@celestia-island/hikari";
-import { KeyRound, Unplug } from "lucide-vue-next";
+import { KeyRound } from "lucide-vue-next";
 import { appVersionLabel } from "@/lib/versionLabel";
 import { computed, h, defineComponent, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
@@ -297,8 +299,51 @@ export default defineComponent({
           ? t("common.auth.passwordDisabled")
           : err instanceof ApiError && err.status === 401
             ? t("common.auth.failed")
-            : errorText(err),
+            : signInErrorText(err),
       );
+    }
+
+    /** The fallback sentence for a failure this view has no dedicated copy
+     *  for (a 429 from the login limiter, a 5xx, a transport error).
+     *
+     *  ## Why `oauthErrorText` is consulted only via `isKnownOAuthErrorCode`
+     *
+     *  The 2026-12-04 family ruling is that a raw code must never reach the
+     *  screen: the wire vocabulary is mapped through hikari's RFC 6749 /
+     *  OIDC / family-handoff table (`oauthErrorText`) instead.
+     *
+     *  0721's server, though, does NOT speak that vocabulary. Its OAuth
+     *  callback is SERVER-side (`packages/server/src/oauth.rs::callback`):
+     *  a failed exchange answers 4xx/5xx JSON whose `error` is kirino's
+     *  prose (`CallbackProblem`'s display text — "provider refused the
+     *  sign-in: access_denied", "unknown or already used state"), and it
+     *  never 302s back to the SPA with an `?error=` / `?oauth_error=` code.
+     *  The password lane answers "invalid credentials" / "token expired".
+     *  So the overwhelming majority of strings arriving here are MESSAGES,
+     *  not codes.
+     *
+     *  Feeding a message to `oauthErrorText` would be a regression, not a
+     *  fix: it does not know the value, so it renders the generic sentence
+     *  with the message in brackets — `Unknown sign-in error (invalid
+     *  credentials)` — which reads worse than the message alone and
+     *  contradicts the fail-open rule (keep the code, but keep it
+     *  DIAGNOSABLE, not promoted to "an error occurred").
+     *
+     *  Hence the gate: a value that IS one of the known protocol codes is
+     *  mapped to its readable sentence; anything else falls through to
+     *  `errorText` (never empty, so a real failure never renders as an
+     *  untouched page). That satisfies the ruling exactly where it can
+     *  apply and does not manufacture a worse sentence where it cannot.
+     *  Should the server later emit real protocol codes on this lane, they
+     *  are picked up with no further change here. */
+    function signInErrorText(err: unknown): string {
+      if (typeof err === "string" && isKnownOAuthErrorCode(err)) {
+        return oauthErrorText(err);
+      }
+      if (err instanceof ApiError && isKnownOAuthErrorCode(err.message)) {
+        return oauthErrorText(err.message);
+      }
+      return errorText(err);
     }
 
     /** Step 1 → step 2: ask the server which factors this account has. */
@@ -311,7 +356,7 @@ export default defineComponent({
       } catch (err) {
         // The ladder is unavailable; say so once and stay on step 1 (the
         // name is still in the field, so a retry costs nothing).
-        toast.error(errorText(err));
+        toast.error(signInErrorText(err));
       } finally {
         probing.value = false;
       }
@@ -434,12 +479,47 @@ export default defineComponent({
               // funnel conditional on the policy switch, this now also
               // catches a password-less deployment whose providers (and
               // peer) are all gone — literally nothing left to offer.
-              <HkEmptyState
-                boxed
-                icon={Unplug}
-                title={t("common.status.empty")}
-                description={t("common.auth.noMethods")}
-              />
+              //
+              // ## Why HkAuthCard and not HkEmptyState
+              //
+              // `HkEmptyState` is the CONTENT area's "this list is empty"
+              // component (a roster with no rows, a folder with no files:
+              // see FilesView / TimelineView / SharedFileView). "This
+              // deployment offers no way to sign in" is not an empty list,
+              // it is the AUTH FACE's own unavailable state, so expressing
+              // it with the content component misplaces it in the family's
+              // grammar (2026-12-04 census §3 S0-4).
+              //
+              // ## Why HkAuthCard and not HkAuthHandoff status="failed"
+              //
+              // `HkAuthHandoff` is the family's NON-FORM sign-in screen: the
+              // relay splash, the callback being exchanged, and the
+              // terminal hand-off outcomes. Four reasons this is not one:
+              //
+              //  1. The host is still ON the sign-in face — the visitor is
+              //     at `/login` and has not been handed off anywhere. A
+              //     hand-off screen reports the fate of an EXCHANGE; nothing
+              //     was exchanged here.
+              //  2. The copy is card CONTENT, not a hand-off outcome: it
+              //     names what is missing and who can fix it ("an
+              //     administrator must enable a provider or password
+              //     login"). `failed` carries the generic "Sign-in could not
+              //     be completed", which would say nothing actionable.
+              //  3. There is no recovery action to offer. `HkAuthHandoff`
+              //     defaults `failed` to `["back"]`, and "Back to sign in"
+              //     is self-referential on the sign-in page itself (the
+              //     affordance would navigate to the page it is already on).
+              //  4. Keeping the card means the page keeps ONE visual
+              //     grammar across its two states — `HkLoginFlow` and this
+              //     fallback are both centred cards with the same logo slot
+              //     and width contract, so a deployment that flips the
+              //     policy mid-session does not jump between two shells.
+              <HkAuthCard
+                title={t("common.auth.title")}
+                subtitle={t("common.auth.noMethods")}
+              >
+                {{ logo: () => <img src="/logo.webp" alt="" width={48} height={48} /> }}
+              </HkAuthCard>
             ) : null}
           </div>
         </div>

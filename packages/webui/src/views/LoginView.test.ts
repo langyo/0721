@@ -27,7 +27,7 @@ vi.mock("@/api/client", () => ({
 }));
 
 
-import { HkEmptyState, HkLoginFlow, HkStatusBar, HkToast, useToast } from "@celestia-island/hikari";
+import { HkAuthCard, HkLoginFlow, HkStatusBar, HkToast, useToast } from "@celestia-island/hikari";
 
 import LoginView from "./LoginView";
 import { ApiError } from "@/api/client";
@@ -984,8 +984,8 @@ describe("LoginView dead state (descriptor offers nothing)", () => {
   it("still opens the account funnel rather than a dead page", async () => {
     // The funnel is unconditional — it is what discovers whether the name
     // has a password at all — so "no password and no provider" is no
-    // longer a dead end. The guidance copy stays reachable through
-    // HkEmptyState's own path (no channels at all), which the guard below
+    // longer a dead end. The guidance copy stays reachable through the
+    // HkAuthCard dead state (no channels at all), which the guard below
     // still proves cannot be rendered accidentally.
     loginMethodsMock.mockResolvedValue({ password: false, providers: [] });
     const { wrapper } = await mountView();
@@ -1020,6 +1020,54 @@ describe("LoginView password kill-switch (W4 closing)", () => {
     expect(toastText).toBe("Password login is disabled — pick another sign-in channel.");
     expect(toastTexts().join("\n")).not.toContain("Invalid username");
     expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+  });
+
+  it("maps a protocol error code to its readable sentence, not the raw code", async () => {
+    // The family ruling: a wire protocol code never reaches the screen as
+    // a code. 0721's own server answers prose, so this lane exists for the
+    // day it starts emitting protocol codes (or for a proxy that injects
+    // one) — the gate is `isKnownOAuthErrorCode`, and a known code renders
+    // hikari's sentence.
+    //
+    // MUT:oauth-gate — feeding every fallback string to `oauthErrorText`
+    // without the gate reddens the prose assertion below (a message would
+    // render as "Unknown sign-in error (invalid credentials)").
+    loginMethodsMock.mockResolvedValue({ password: true, providers: [] });
+    loginMock.mockRejectedValue(new ApiError(400, "access_denied"));
+    const { wrapper } = await mountView();
+    await walkToVerify(wrapper);
+    await provePassword(wrapper, "secret");
+    const toastText = await vi.waitFor(() => {
+      const el = document.querySelector(".hk-toast-message");
+      expect(el).toBeTruthy();
+      return el!.textContent ?? "";
+    });
+    expect(toastText).toBe("The sign-in was cancelled. Try again when you are ready.");
+    // The raw code never appears as the message itself.
+    expect(toastText).not.toBe("access_denied");
+  });
+
+  it("passes a server PROSE message through instead of bracketing it as an unknown code", async () => {
+    // 0721's own failure vocabulary is prose (`invalid credentials`,
+    // `token expired`, kirino's `CallbackProblem` display text), not
+    // RFC 6749 codes. Promoting a message to the unknown-code branch would
+    // read "Unknown sign-in error (invalid credentials)" — worse than the
+    // message and a regression against the fail-open rule's intent.
+    //
+    // MUT:oauth-gate — dropping the `isKnownOAuthErrorCode` gate reddens
+    // here.
+    loginMethodsMock.mockResolvedValue({ password: true, providers: [] });
+    loginMock.mockRejectedValue(new ApiError(400, "invalid credentials"));
+    const { wrapper } = await mountView();
+    await walkToVerify(wrapper);
+    await provePassword(wrapper, "secret");
+    const toastText = await vi.waitFor(() => {
+      const el = document.querySelector(".hk-toast-message");
+      expect(el).toBeTruthy();
+      return el!.textContent ?? "";
+    });
+    expect(toastText).toBe("invalid credentials");
+    expect(toastText).not.toContain("Unknown sign-in error");
   });
 
   it("refuses to prove a password when the ladder never named an account", async () => {
@@ -1135,13 +1183,21 @@ describe("LoginView federated mode (password:false)", () => {
   it("falls to the honest dead state when the password lane is off and nothing else is offered", async () => {
     // A federated deployment whose providers are all gone has literally
     // no entrance left: the empty funnel no longer papers over it, and
-    // the HkEmptyState dead state is the honest render.
+    // the HkAuthCard dead state is the honest render.
+    //
+    // MUT:dead-state-card — rendering the dead state with the CONTENT
+    // area's HkEmptyState (the pre-review shape) reddens the auth-family
+    // assertion below; the copy assertion is satisfied by both shapes and
+    // therefore does NOT pin this.
     loginMethodsMock.mockResolvedValue(federated([]));
     const { wrapper } = await mountView();
     await flushPromises();
 
     expect(wrapper.findComponent(HkLoginFlow).exists()).toBe(false);
-    expect(wrapper.findComponent(HkEmptyState).exists()).toBe(true);
+    // The dead state is an AUTH-FACE card, never the content empty list.
+    const card = wrapper.findComponent(HkAuthCard);
+    expect(card.exists()).toBe(true);
+    expect(card.props("title")).toBe("Sign in");
     expect(wrapper.text()).toContain(
       "No login method is available — an administrator must enable a provider or password login.",
     );

@@ -1,6 +1,6 @@
 // LoginView — the sign-in face. Everything nests under the face's root
 // class (`.login-face`), preserving the old `<style scoped>` isolation:
-// no selector leaks past the face (HkLoginFlow / HkEmptyState /
+// no selector leaks past the face (HkLoginFlow / HkAuthCard /
 // HkStatusBar internals are untouched).
 
 .login-face {
