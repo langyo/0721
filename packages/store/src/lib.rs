@@ -406,6 +406,18 @@ pub trait Store: Send + Sync {
         sha256: &str,
     ) -> Result<Option<FileRecord>, StoreError>;
 
+    /// One owner's live row in one bucket carrying a given display NAME —
+    /// the publication lane's exact idempotency probe. Exact means exact:
+    /// no window, no page size, no ordering. The first matching row wins
+    /// (same-layer uniqueness makes the answer single for real data, and
+    /// the caller compares content hashes anyway).
+    async fn get_file_by_owner_bucket_and_name(
+        &self,
+        owner_id: Uuid,
+        bucket_id: Option<Uuid>,
+        name: &str,
+    ) -> Result<Option<FileRecord>, StoreError>;
+
     // ── bucket grants (the P2a authorization face) ──────────────────
 
     /// One user's grant row for one bucket, if any.

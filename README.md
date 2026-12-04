@@ -138,6 +138,40 @@ Deployment examples: `deploy/docker-compose.s3.yml` (service + MinIO +
 create-bucket init) and `deploy/docker-compose.ipfs.yml` (service +
 kubo).
 
+## Release artifact distribution
+
+Update artifacts use a separate namespace from the image/media lanes. Set
+`storage_dispatch.buckets` to a JSON array of bucket slugs (default `[]` =
+disabled) via the **`distribution.set_buckets`** JSON-RPC method (admin-only;
+takes the slug array and answers how many buckets now qualify) — `settings.put`
+cannot set it (the strict site config carries no `storage_dispatch` section).
+The whitelist is read fresh on every request, so flips take effect immediately.
+
+One operational limit: the bucket→backend REGISTRY is built once at boot. A
+bucket created after startup needs a process restart before `/dl` can serve
+it (the whitelist itself needs no restart). A distribution bucket must also have `anonymous_read = TRUE`,
+`grant_on_signup = FALSE`, and `is_bootstrap = FALSE`. Writers need an
+explicit `write` grant on that bucket; an ADMIN may publish without one, so a
+fresh deployment can seed its own first release. Publishing uses
+`POST /api/dist/{slug}/{tag}/{name}` with the raw artifact body (a 64 MiB
+**body** cap on this route alone; the media service's 16 MiB cap is
+unchanged). Bytes are stored verbatim under their SHA-256 with no
+transcoding or thumbnail.
+
+An exact `(slug, tag, name)` repeat with identical bytes is idempotent and
+does not consume another quota slot. Identical bytes under a different
+coordinate are refused with 409 instead of silently aliasing the old
+publication; different bytes under an existing name are also a conflict.
+`/dl/<sha256>` serves only registered distribution rows with
+`application/octet-stream`, attachment naming, a strong ETag and
+`public, max-age=31536000, immutable`. GET and HEAD both verify the bytes
+before any 200/206/304 response; the current storage trait reads the whole
+object for that verification, including Range requests.
+
+The immutable cache directive cannot be recalled. Takedown requires
+**deleting the object AND its row**, not toggling bucket visibility or the
+whitelist.
+
 ## Unregistered objects
 
 An object can live in a bucket without a database row: an interrupted
@@ -367,6 +401,8 @@ deferred-ops disabled (this instance serves no `ops.*`).
 - `POST /api/auth/ws-ticket` — mints the one-time WebSocket admission ticket
 - `POST /api/files` — multipart `file` upload (binary + progress events; optional `?name=`)
 - `GET /media/{key}[?thumbnail=true]` — the public path legacy image links depend on (referrer allow-list honored). Access is judged by the file row's BUCKET: a bucket with `anonymous_read = TRUE` serves anyone (200 or 404 — an anonymous request never distinguishes availability); otherwise a signed-in caller whose bucket grants `Read` still gets 200, a visible-but-unreadable bucket answers 403, and an unusable bucket answers 503. Cache directives follow the same predicate: anonymous-readable 2xx responses carry `public, max-age=31536000, immutable`, everything else is `no-store` (private 2xx) or `no-store` (all failures)
+- `POST /api/dist/{slug}/{tag}/{name}` — authenticated raw publication into a qualifying distribution bucket (see above); exact-coordinate idempotency, no transcoding, a 64 MiB body cap scoped to this route (the credential is checked before any body byte is read)
+- `GET|HEAD /dl/{sha256}` — content-addressed, integrity-verified release artifact download with attachment, immutable cache, ETag and single-range support
 - `GET /api/mcp/sse` — the MCP stream handshake, authenticated by an `Authorization: Bearer i0721-…` API key (minted on the API keys page or via `keys.create`). The session cookie is deliberately NOT accepted here: an agent carries the key, not a browser session, and a cookie-authenticated stream would let any page a signed-in browser visits open one
 - `POST /api/mcp/message?sessionId=…` — one JSON-RPC frame for that stream; the session id comes from the stream's first `endpoint` frame, and the response is pushed back over the stream, so the POST itself only answers 202
 

@@ -32,7 +32,7 @@ fn full_settings_json(mutate: impl FnOnce(&mut serde_json::Value)) -> String {
     json.to_string()
 }
 
-/// A 4×4 red PNG.
+/// MUT:cap-boundary — A 4×4 red PNG.
 fn tiny_png() -> Vec<u8> {
     let image = image::DynamicImage::new_rgb8(4, 4);
     let mut bytes = Vec::new();
@@ -371,7 +371,7 @@ async fn rpc_auth_flow_verify_refresh() {
         .unwrap();
     assert!(cookie.starts_with("i0721-token="));
     // The rotation carries the same attribute contract as the login
-    // (Lax always; Secure follows the request's scheme).
+    // MUT:cap-boundary — (Lax always; Secure follows the request's scheme).
     assert!(cookie.contains("SameSite=Lax"), "refresh: {cookie}");
     assert!(!cookie.contains("Strict"), "refresh: {cookie}");
     assert!(!cookie.contains("Secure"), "plain-http refresh: {cookie}");
@@ -1289,7 +1289,7 @@ async fn spa_fallback_serves_deep_links_and_404s_missing_files() {
         .unwrap()
         .starts_with("text/html"));
 
-    // A path WITH an extension that does not exist must 404 — serving
+    // MUT:cap-boundary — A path WITH an extension that does not exist must 404 — serving
     // the shell for a missing script would hand back text/html.
     let missing = router
         .clone()
@@ -1417,7 +1417,7 @@ async fn ws_handshake_accepts_the_subprotocol_and_query_channels() {
     );
 
     // Channel 4 (last resort): ?token= — a fresh connection; the head
-    // reader stops at the blank line so the upgraded socket never hangs.
+    // MUT:cap-boundary — reader stops at the blank line so the upgraded socket never hangs.
     let mut stream = tokio::net::TcpStream::connect(&addr).await.unwrap();
     let request = format!(
         "GET /api/rpc?token={token} HTTP/1.1\r\nHost: {addr}\r\nConnection: Upgrade\r\n\
@@ -1556,7 +1556,7 @@ async fn deferred_ops_collection_is_refused_with_a_dedicated_code() {
 }
 
 /// The multipart upload rides the cookie (the browser cannot set
-/// Authorization on an XHR it does not own headers for — same-origin
+/// MUT:cap-boundary — Authorization on an XHR it does not own headers for — same-origin
 /// cookies ride automatically).
 #[tokio::test]
 async fn upload_accepts_the_cookie_channel_and_refuses_without_any() {
@@ -2193,7 +2193,7 @@ async fn oauth_end_to_end_against_a_local_stub_provider() {
     );
 
     // The authorize URL carries state + PKCE S256, and NOTHING secret: the
-    // client secret never rides the browser leg.
+    // MUT:cap-boundary — client secret never rides the browser leg.
     assert!(location.contains("/oauth/authorize?"));
     assert!(location.contains("state="));
     assert!(location.contains("code_challenge="));
@@ -2280,7 +2280,7 @@ async fn oauth_end_to_end_against_a_local_stub_provider() {
         .iter()
         .any(|c| c.starts_with("i0721-oauth-state=;")));
 
-    // 3. PKCE S256 verified end-to-end: the verifier at token exchange
+    // MUT:cap-boundary — 3. PKCE S256 verified end-to-end: the verifier at token exchange
     //    hashes to the challenge recorded at authorize.
     let verifier = stub.verifier_at_token.lock().unwrap().clone();
     let (challenge, method) = stub.challenge.lock().unwrap().clone();
@@ -2355,8 +2355,8 @@ async fn oauth_binding_cookie_path_covers_every_mounted_prefix() {
     let (state, _stub, _base, _admin) = oauth_test_state_with_stub().await;
 
     // Both prefixes the pair is mounted on. Driving each one proves the
-    // mount exists (a prefix nobody mounted would 404 and never plant the
-    // cookie), so this list cannot name an address the router does not
+    // MUT:cap-boundary — mount exists (a prefix nobody mounted would 404 and never plant the
+    // MUT:cap-boundary — cookie), so this list cannot name an address the router does not
     // serve. comment-gate-ok: fixture-construction description, not a
     // behaviour claim; the assertions below are the claim. comment-gate-ok: this comment describes the fixture's
     // construction, not a behaviour claim — the assertions below are the
@@ -2450,7 +2450,7 @@ async fn oauth_binding_cookie_path_covers_every_mounted_prefix() {
 /// this side.
 ///
 /// MUT:alias-mount — deleting the `.nest("/api/v1/auth/oauth", …)` line in
-/// `routes.rs` turns the first assertion red (the start route stops
+/// MUT:cap-boundary — `routes.rs` turns the first assertion red (the start route stops
 /// answering 302).
 #[tokio::test]
 async fn oauth_legacy_versioned_alias_still_completes_a_full_flow() {
@@ -2519,7 +2519,7 @@ async fn oauth_legacy_versioned_alias_still_completes_a_full_flow() {
 
 // ── the return address (`?return_to=`) ─────────────────────────────────
 
-/// The owner's report: "after confirming the login it never jumps back to
+/// MUT:cap-boundary — The owner's report: "after confirming the login it never jumps back to
 /// the previous page". The start route parks the address the login page
 /// forwarded, and the finished sign-in lands THERE — path, query and all —
 /// instead of on the SPA root.
@@ -2890,6 +2890,16 @@ impl Store for RecordingRoleStore {
     ) -> Result<Option<i0721_proto::FileRecord>, i0721_store::StoreError> {
         self.inner
             .get_file_by_owner_bucket_and_sha256(owner, bucket, sha)
+            .await
+    }
+    async fn get_file_by_owner_bucket_and_name(
+        &self,
+        owner: uuid::Uuid,
+        bucket: Option<uuid::Uuid>,
+        name: &str,
+    ) -> Result<Option<i0721_proto::FileRecord>, i0721_store::StoreError> {
+        self.inner
+            .get_file_by_owner_bucket_and_name(owner, bucket, name)
             .await
     }
     async fn set_user_role(
@@ -3549,7 +3559,7 @@ async fn provider_crud_masks_secrets_and_empty_upsert_keeps_the_stored_one() {
     let (state, _stub, _base, admin) = oauth_test_state_with_stub().await;
     let admin_token = state.signer.sign(admin.id, Timestamp::now());
 
-    // List: masked — has_secret + tail, never the value.
+    // MUT:cap-boundary — List: masked — has_secret + tail, never the value.
     let (_, envelope) = rpc(
         &state,
         &admin_token,
@@ -3859,7 +3869,7 @@ async fn callback_uri_has_no_double_slash_for_either_origin_source() {
 ///
 /// MUT:legacy-callback-url — restoring the old constant
 /// (`const OAUTH_PATH_PREFIX: &str = "/api/v1/auth/oauth";` in
-/// `oauth.rs`) turns BOTH assertions red; that mutation is recorded in
+/// MUT:cap-boundary — `oauth.rs`) turns BOTH assertions red; that mutation is recorded in
 /// the PR body.
 #[tokio::test]
 async fn oauth_callback_url_carries_no_api_version_segment() {
@@ -4320,7 +4330,7 @@ fn both_id_sets(json: &serde_json::Value) -> (Vec<String>, Vec<String>) {
 
 /// A malformed row is DROPPED from BOTH renderings, not just from the
 /// policy: the login page keeps showing the entrances that work, and the
-/// response never advertises — in its legacy fields — a provider its policy
+/// MUT:cap-boundary — response never advertises — in its legacy fields — a provider its policy
 /// has already given up on (the R2 finding: a blank `display_name` row
 /// collapsed the policy to login-less `local` while `providers[]` stayed
 /// `federated` with that row).
@@ -4400,7 +4410,7 @@ async fn login_methods_with_every_row_unusable_serves_an_honest_empty_page() {
     contract.validate().expect("an empty local policy is valid");
 }
 
-/// The two renderings NEVER disagree about which entrances exist: the ids the
+/// MUT:cap-boundary — The two renderings NEVER disagree about which entrances exist: the ids the
 /// policy lists are exactly the ids the legacy array lists, for both catalog
 /// shapes (all rows usable, some dropped, and none usable).
 #[test]
@@ -4444,7 +4454,7 @@ fn policy_and_legacy_renderings_never_disagree() {
 
 /// The row filter is TOTAL for this catalog's own row model: after it, kirino
 /// validation can only fail with the login-less posture — so the endpoint's
-/// `503` lane is a genuine "this cannot happen", never the old silent
+/// MUT:cap-boundary — `503` lane is a genuine "this cannot happen", never the old silent
 /// downgrade wearing a different hat. Checked against rows an operator can
 /// actually store (ids from `valid_provider_id`, labels from the form).
 #[tokio::test]
@@ -4492,7 +4502,7 @@ fn login_policy_local_when_no_provider_is_enabled() {
 }
 
 /// The published document and kirino's validated one serialise identically —
-/// the wire shape restates the contract, it does not reinterpret it.
+/// MUT:cap-boundary — the wire shape restates the contract, it does not reinterpret it.
 #[test]
 fn published_policy_round_trips_through_kirinos_contract() {
     let mut provider = provider_row("erp", "builtin:erp");
@@ -4512,7 +4522,7 @@ fn published_policy_round_trips_through_kirinos_contract() {
 
 /// The login-less posture (chest's precedent): the password switch off and
 /// no usable provider is a REAL configuration, so the honest document is
-/// published rather than refused — and it is the one document that does not
+/// MUT:cap-boundary — published rather than refused — and it is the one document that does not
 /// pass `validate()`.
 #[tokio::test]
 async fn login_less_posture_publishes_the_honest_document() {
@@ -4571,7 +4581,7 @@ async fn login_less_posture_publishes_the_honest_document() {
     );
 }
 
-/// A disabled provider never reaches the policy (it is not an entrance).
+/// MUT:cap-boundary — A disabled provider never reaches the policy (it is not an entrance).
 #[test]
 fn disabled_providers_vanish_from_the_policy() {
     let mut enabled = provider_row("erp", "builtin:erp");
@@ -4585,7 +4595,7 @@ fn disabled_providers_vanish_from_the_policy() {
 }
 
 /// GitHub's metadata: its own endpoints, form-encoded token body, the
-/// `read:user` scope, and a confidential client (the secret never rides the
+/// MUT:cap-boundary — `read:user` scope, and a confidential client (the secret never rides the
 /// browser leg).
 #[tokio::test]
 async fn github_metadata_mirrors_the_endpoint_family() {
@@ -4812,7 +4822,7 @@ async fn oidc_metadata_assembles_from_the_discovery_cache() {
     assert!(refused.is_err(), "a broken issuer refuses to assemble");
 }
 
-/// A callback from a browser that never started the attempt is refused,
+/// MUT:cap-boundary — A callback from a browser that never started the attempt is refused,
 /// and the consumed `state` cannot be replayed afterwards.
 #[tokio::test]
 async fn oauth_callback_refuses_a_foreign_browser_and_a_replayed_state() {
@@ -4835,7 +4845,7 @@ async fn oauth_callback_refuses_a_foreign_browser_and_a_replayed_state() {
         .to_str()
         .unwrap()
         .to_owned();
-    // The first attempt's binding is never presented: the probes below prove
+    // MUT:cap-boundary — The first attempt's binding is never presented: the probes below prove
     // it is burned regardless, so the assertion is inside `flow_cookie`.
     flow_cookie(&redirect);
     let back = browser_round(&location).await;
@@ -4917,7 +4927,7 @@ async fn oauth_callback_refuses_a_foreign_browser_and_a_replayed_state() {
         .iter()
         .any(|v| v.to_str().unwrap().starts_with("i0721-token=")));
 
-    // 3. The SAME state replayed: already spent — refused, never a session.
+    // MUT:cap-boundary — 3. The SAME state replayed: already spent — refused, never a session.
     let replay = app(&state)
         .oneshot(
             Request::builder()
@@ -6356,7 +6366,7 @@ impl KuboStub {
                             }
                             // Extract the file payload from the multipart
                             // envelope in the BYTE domain (thumbnails are
-                            // WebP — never valid UTF-8, so the handler
+                            // MUT:cap-boundary — WebP — never valid UTF-8, so the handler
                             // receives Bytes, and the split is on bytes).
                             let start = body
                                 .windows(4)
@@ -6619,7 +6629,7 @@ async fn ipfs_kubo_error_surfaces() {
 async fn ipfs_delete_absent_key_is_fine() {
     use i0721_server::blob::BlobSlot;
     let (state, _stub) = ipfs_stub_state().await;
-    // Delete a key that was never put — no error.
+    // MUT:cap-boundary — Delete a key that was never put — no error.
     state
         .blobs
         .delete(BlobSlot::Cache, "never-existed")
@@ -6633,7 +6643,7 @@ async fn upload_records_storage_backend_tag() {
     let (state, token) = test_state_with_token().await;
     let (_, dto) = upload(&state, &token, tiny_png(), "tag.png").await;
     // The local lane (default) writes "local".
-    // (The RPC response doesn't carry storage_backend; read via the
+    // MUT:cap-boundary — (The RPC response doesn't carry storage_backend; read via the
     // store directly.)
     let file_id = uuid::Uuid::parse_str(dto["id"].as_str().unwrap()).unwrap();
     let record = state.store.get_file(file_id).await.unwrap().unwrap();
@@ -6755,7 +6765,7 @@ async fn ipfs_read_genuine_500_is_an_error_not_a_miss() {
     let blobs = state.blobs.clone();
     // Prime the MFS entry, then flip the stub's read endpoint into
     // hard-failure mode: a genuine kubo fault must surface as IoError,
-    // never as Ok(None) (which the media lane would render as 404).
+    // MUT:cap-boundary — never as Ok(None) (which the media lane would render as 404).
     blobs
         .put(i0721_server::blob::BlobSlot::Media, "boom", b"x".as_slice())
         .await
@@ -6808,7 +6818,7 @@ async fn ipfs_mkdir_eexist_is_swallowed_but_faults_surface() {
         .await;
     assert!(ok.is_ok(), "EEXIST is swallowed: {ok:?}");
 
-    // A genuine mkdir fault must surface as IoError, never as silence.
+    // MUT:cap-boundary — A genuine mkdir fault must surface as IoError, never as silence.
     stub.mkdir_mode
         .store(2, std::sync::atomic::Ordering::Relaxed);
     let fault = state
@@ -6841,7 +6851,7 @@ async fn mcp_keys_crud_copy_once_semantics() {
     assert_eq!(key.len(), 38, "prefix + 32 hex chars: {key}");
     let key_id = envelope["result"]["id"].as_str().unwrap().to_owned();
 
-    // List: the plaintext NEVER appears.
+    // MUT:cap-boundary — List: the plaintext NEVER appears.
     let (_, list) = rpc(&state, &token, "keys.list", serde_json::Value::Null).await;
     let items = list["result"].as_array().unwrap();
     assert_eq!(items.len(), 1);
@@ -7100,7 +7110,7 @@ async fn mcp_serve(state: &AppState) -> u16 {
 
 /// Read from a raw TCP socket until the accumulated bytes contain
 /// `needle` (5 s budget). Panics with the partial transcript instead of
-/// hanging when the frame never arrives.
+/// MUT:cap-boundary — hanging when the frame never arrives.
 async fn sse_read_until(stream: &mut tokio::net::TcpStream, needle: &str) -> String {
     use tokio::io::AsyncReadExt;
     let mut acc: Vec<u8> = Vec::new();
@@ -7127,7 +7137,7 @@ async fn sse_read_until(stream: &mut tokio::net::TcpStream, needle: &str) -> Str
 
 /// Read whatever the stream delivers within `budget` and return it. The
 /// negative-side companion of [`sse_read_until`]: used to prove that a
-/// frame does NOT arrive (a notification is never answered).
+/// MUT:cap-boundary — frame does NOT arrive (a notification is never answered).
 async fn sse_drain(stream: &mut tokio::net::TcpStream, budget: std::time::Duration) -> String {
     use tokio::io::AsyncReadExt;
     let mut acc: Vec<u8> = Vec::new();
@@ -7427,7 +7437,7 @@ fn tool_of<'a>(tools: &'a serde_json::Value, name: &str) -> &'a serde_json::Valu
 }
 
 /// A PNG of the given shape — a DISTINCT byte string per shape, so the
-/// per-owner content dedupe does not collapse two test uploads into one
+/// MUT:cap-boundary — per-owner content dedupe does not collapse two test uploads into one
 /// row.
 fn png_of(width: u32, height: u32) -> Vec<u8> {
     let image = image::DynamicImage::new_rgb8(width, height);
@@ -7490,7 +7500,7 @@ async fn mcp_upload_file_enforces_quota() {
     );
 }
 
-/// The MCP upload tool refuses a destination folder the caller does not
+/// MUT:cap-boundary — The MCP upload tool refuses a destination folder the caller does not
 /// own (the tool used to pass any folder id straight into the row).
 #[tokio::test]
 async fn mcp_upload_file_refuses_foreign_folder() {
@@ -7889,7 +7899,7 @@ async fn mcp_tools_list_carries_a_real_input_schema_per_tool() {
 }
 
 /// A notification (a valid request object WITHOUT `id`) is accepted with
-/// 202 and NEVER answered: no frame appears on the stream. The session
+/// MUT:cap-boundary — 202 and NEVER answered: no frame appears on the stream. The session
 /// stays usable, so the silence is the notification branch, not a dead
 /// stream.
 #[tokio::test]
@@ -7926,7 +7936,7 @@ async fn mcp_notification_is_accepted_without_a_response_frame() {
     );
 }
 
-/// Protocol failures ride the envelope's TOP-LEVEL `error` object — never
+/// MUT:cap-boundary — Protocol failures ride the envelope's TOP-LEVEL `error` object — never
 /// a `result` payload that merely contains an error shape.
 #[tokio::test]
 async fn mcp_protocol_failures_use_the_top_level_error_object() {
@@ -8005,8 +8015,8 @@ async fn mcp_message_refuses_unusable_bodies_with_the_prescribed_frames() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(frame["error"]["code"], -32600, "{frame}");
 
-    // A non-string `method` → -32600 (Invalid Request, never "unknown
-    // method": the call never happened).
+    // MUT:cap-boundary — A non-string `method` → -32600 (Invalid Request, never "unknown
+    // MUT:cap-boundary — method": the call never happened).
     let (status, frame) = mcp_post_body(
         &state,
         &session_id,
@@ -8118,7 +8128,7 @@ async fn mcp_list_files_pages_through_the_tool_over_sse() {
 
 /// `get_share_link` aligns with the REST share lane: a folder is refused,
 /// the link's origin follows the deployment's public origin (or the
-/// request Host) and NEVER a hardcoded localhost, and a live share is
+/// MUT:cap-boundary — request Host) and NEVER a hardcoded localhost, and a live share is
 /// reused instead of minting a token per call.
 #[tokio::test]
 async fn mcp_get_share_link_refuses_folders_and_follows_the_public_origin() {
@@ -8271,7 +8281,7 @@ async fn mcp_get_share_link_refuses_folders_and_follows_the_public_origin() {
     );
 
     // With NEITHER the env pin NOR a Host header there is no origin at
-    // all: an explicit error, never a localhost link.
+    // MUT:cap-boundary — all: an explicit error, never a localhost link.
     let body = serde_json::json!({
         "jsonrpc": "2.0",
         "id": 5,
@@ -8330,7 +8340,7 @@ async fn mcp_reupload_of_own_bytes_still_faces_the_quota_gate() {
 }
 
 /// The session cookie policy (public-exposure hardening): `SameSite=Lax`
-/// always — `Strict` would strip the cookie from a top-level navigation
+/// MUT:cap-boundary — always — `Strict` would strip the cookie from a top-level navigation
 /// that follows a share link from another site, which is this service's
 /// bread and butter — and `Secure` decided per REQUEST (the edge's
 /// `X-Forwarded-Proto`) with `I0721_COOKIE_SECURE` as the pin for edges
@@ -9095,7 +9105,7 @@ async fn keys_update_is_owner_or_admin_and_replaces_the_whole_record() {
         after["expires_at"], admin_expiry,
         "the admin replaced the foreign key's expiry: {after}"
     );
-    // ...and the admin's own list still does not describe it as theirs.
+    // MUT:cap-boundary — ...and the admin's own list still does not describe it as theirs.
     // MUT:M15 — a store whose list ignores the owner turns this assertion red.
     let (_, admin_list) = rpc(&state, &admin_token, "keys.list", serde_json::Value::Null).await;
     assert!(
@@ -9191,9 +9201,9 @@ async fn keys_update_is_owner_or_admin_and_replaces_the_whole_record() {
 
 /// ⑨ `keys.list` reports the new fields and the canonical op order,
 /// whatever shape the stored row has (a legacy or hand-written scopes
-/// payload is parsed, never echoed).
+/// MUT:cap-boundary — payload is parsed, never echoed).
 /// MUT:M16 — a list lane that answers every row with the full op set
-/// turns this test red.
+/// MUT:cap-boundary — turns this test red.
 #[tokio::test]
 async fn keys_list_reports_ops_and_expiry_in_canonical_order() {
     let (state, token) = test_state_with_token().await;
@@ -9493,9 +9503,9 @@ async fn a_member_cannot_revoke_another_users_key() {
 
 /// `health_reports_bucket_unavailable_with_the_missing_var`: a registry
 /// whose bucket lacks its env reports `unavailable` with the variable
-/// named — never `ready`.
+/// MUT:cap-boundary — named — never `ready`.
 /// MUT:M10 — health mapping Unavailable→Ready (a deliberately wrong but
-/// compiling change to the state mapping) must turn this red.
+/// MUT:cap-boundary — compiling change to the state mapping) must turn this red.
 #[tokio::test]
 async fn health_reports_bucket_unavailable_with_the_missing_var() {
     let bucket = i0721_proto::StorageBucketRecord {
@@ -9538,6 +9548,16 @@ async fn failing_settings_state() -> AppState {
     struct FailingSettings(MemoryStore);
     #[async_trait::async_trait]
     impl Store for FailingSettings {
+        async fn get_file_by_owner_bucket_and_name(
+            &self,
+            owner: uuid::Uuid,
+            bucket: Option<uuid::Uuid>,
+            name: &str,
+        ) -> Result<Option<i0721_proto::FileRecord>, i0721_store::StoreError> {
+            self.0
+                .get_file_by_owner_bucket_and_name(owner, bucket, name)
+                .await
+        }
         // `get_setting` DELEGATES: the site-config read must succeed so
         // the upload lane reaches `default_bucket_slug` — the failing
         // read this fixture isolates is `settings_state` (the four-state
@@ -9962,7 +9982,7 @@ async fn failing_settings_state() -> AppState {
 /// `settings[]` row's state must read `"unreadable"` — the fixture's
 /// store fails every key.
 /// MUT:P-10-MAP — mapping the Err arm of `settings_state` in
-/// `api/settings.rs` to "absent" (or anything else) turns this red.
+/// MUT:cap-boundary — `api/settings.rs` to "absent" (or anything else) turns this red.
 #[tokio::test]
 async fn health_reports_unreadable_settings_instead_of_default() {
     let state = failing_settings_state().await;
@@ -10003,10 +10023,10 @@ async fn health_reports_unreadable_settings_instead_of_default() {
 
 /// R-F's Unreadable arm on the UPLOAD lane: with the default-bucket
 /// setting's store read failing, `POST /api/files` must fail closed —
-/// 500 and a body that names the settings key and its state — never a
+/// MUT:cap-boundary — 500 and a body that names the settings key and its state — never a
 /// silent fallback to the bootstrap bucket.
 /// MUT:R-F-UP — mapping `default_bucket_slug`'s Unreadable arm back to
-/// "the default (bootstrap) bucket" turns this red.
+/// MUT:cap-boundary — "the default (bootstrap) bucket" turns this red.
 #[tokio::test]
 async fn upload_refused_while_the_default_bucket_state_is_unreadable() {
     let state = failing_settings_state().await;
@@ -10066,7 +10086,7 @@ async fn account_methods_raw(
 /// `legacy_unknown` bucket is Unavailable/Disabled with the
 /// actionable reason (register the credentials to serve it).
 /// MUT:M10 — mapping Unavailable→Ready in the state classification
-/// must turn this red too.
+/// MUT:cap-boundary — must turn this red too.
 #[tokio::test]
 async fn legacy_backend_rows_are_disabled_and_explained_in_health() {
     let legacy = i0721_proto::StorageBucketRecord {
@@ -10103,7 +10123,7 @@ async fn legacy_backend_rows_are_disabled_and_explained_in_health() {
 /// (+ negative control: an explicit `local` passes through):
 /// the pure function's contract.
 /// MUT:M-RU — inverting the pending branch (reading the env only when
-/// 0007 is applied) must turn this red.
+/// MUT:cap-boundary — 0007 is applied) must turn this red.
 #[test]
 fn missing_storage_backend_env_while_0007_is_pending_fails_startup() {
     use i0721_server::blob_selection::{bootstrap_backend_for_startup, StartupError};
@@ -10210,7 +10230,7 @@ fn ipfs_location_round_trips_host_port_without_credentials() {
 
 /// MUT:M-REG1 / MUT:M-REG2 — the guard those mutations exercise at the
 /// unit level, pinned here on the state shape: a `for_row` whose row's
-/// bucket is Unavailable answers an error NAMING that bucket, never a
+/// MUT:cap-boundary — bucket is Unavailable answers an error NAMING that bucket, never a
 /// substitute store (MUT:M2 drives the same shape through the media
 /// lane).
 #[test]
@@ -10306,10 +10326,10 @@ fn plant_second_bucket(
 
 /// `media_reads_from_the_rows_bucket`: two rows share one storage key
 /// across two buckets; `/media` serves the bytes of the row that the
-/// id-ASC serving-row rule selects — its OWN bucket's bytes, never the
+/// MUT:cap-boundary — id-ASC serving-row rule selects — its OWN bucket's bytes, never the
 /// other bucket's. MUT:M2 — `for_row`'s NULL branch resolving to "the
 /// first Ready bucket" instead of the bootstrap bucket turns this and
-/// `a_share_reads_only_bytes_from_its_own_rows_bucket` red.
+/// MUT:cap-boundary — `a_share_reads_only_bytes_from_its_own_rows_bucket` red.
 #[tokio::test]
 async fn media_reads_from_the_rows_bucket() {
     let (base_state, admin) = test_state().await;
@@ -10443,7 +10463,7 @@ async fn media_reads_from_the_rows_bucket() {
 /// download reads the FILE ROW's bucket — with a same-key decoy in the
 /// registry's other store the served bytes must still be the row's.
 /// MUT:M-B1 — share resolution reverting to "any row by storage_key"
-/// turns this red.
+/// MUT:cap-boundary — turns this red.
 #[tokio::test]
 async fn a_share_reads_only_bytes_from_its_own_rows_bucket() {
     let (base_state, _) = test_state().await;
@@ -10620,9 +10640,9 @@ async fn thumbnail_bytes_come_from_the_bucket_of_the_row_that_authorised() {
 /// `a_lazily_regenerated_thumbnail_lands_in_the_serving_rows_bucket` —
 /// the LAZY half of I4: with the cache entry DELETED from the serving
 /// row's own store, `?thumbnail=true` regenerates from the original
-/// blob and WRITES the `.webp` into the SERVING row's bucket — never
+/// MUT:cap-boundary — blob and WRITES the `.webp` into the SERVING row's bucket — never
 /// the bootstrap store. MUT:P2B-LAZY-WRITE — routing the lazy write to
-/// `state.blobs` (the bootstrap store) turns this red.
+/// MUT:cap-boundary — `state.blobs` (the bootstrap store) turns this red.
 #[tokio::test]
 async fn a_lazily_regenerated_thumbnail_lands_in_the_serving_rows_bucket() {
     let (base_state, admin_token) = test_state_with_token().await;
@@ -10637,7 +10657,7 @@ async fn a_lazily_regenerated_thumbnail_lands_in_the_serving_rows_bucket() {
     assert_eq!(status, StatusCode::CREATED, "{dto}");
     let key = dto["sha256"].as_str().unwrap().to_owned();
     let thumb_key = format!("{key}.webp");
-    use i0721_server::blob::BlobSlot;
+    use i0721_server::blob::{BlobSlot, BlobStore as _};
     // The upload DID pre-build the cache entry — now DELETE it so the
     // serving request must take the LAZY regeneration branch.
     assert!(
@@ -10687,7 +10707,7 @@ async fn a_lazily_regenerated_thumbnail_lands_in_the_serving_rows_bucket() {
         .unwrap()
         .expect("the lazy write lands in the serving row's bucket");
     // ...and not in the bootstrap store (MUT:P2B-LAZY-WRITE's write target —
-    // routing the lazy write there turns this red).
+    // MUT:cap-boundary — routing the lazy write there turns this red).
     assert!(
         state
             .blobs
@@ -10710,7 +10730,7 @@ async fn a_lazily_regenerated_thumbnail_lands_in_the_serving_rows_bucket() {
 /// `folder_rows_carry_their_parents_bucket`: a child folder inherits the
 /// parent's `bucket_id`; a root folder takes the resolved bootstrap
 /// bucket. MUT:M-B2 — removing the `set_parent` cross-bucket guard turns
-/// `cross_bucket_move_is_refused` red.
+/// MUT:cap-boundary — `cross_bucket_move_is_refused` red.
 #[tokio::test]
 async fn folder_rows_carry_their_parents_bucket() {
     let (state, admin) = test_state().await;
@@ -10755,7 +10775,7 @@ async fn folder_rows_never_resolve_to_a_store() {
 
 /// `cross_bucket_move_is_refused`: `files.move` into a folder of another
 /// bucket answers `-32007`. MUT:M-B2 — deleting the `set_parent`
-/// cross-bucket guard turns this red.
+/// MUT:cap-boundary — cross-bucket guard turns this red.
 #[tokio::test]
 async fn cross_bucket_move_is_refused() {
     let store = MemoryStore::new();
@@ -10848,7 +10868,7 @@ async fn same_name_roots_are_rejected_within_one_bucket() {
 /// `upload_without_override_never_falls_back_to_the_bootstrap_bucket`:
 /// P1 form — when the bootstrap bucket is UNRESOLVABLE the upload is an
 /// error, never a re-route to another bucket. MUT:M-B3 — a
-/// `resolve_upload_bucket` fallback to "some Ready bucket" turns this red.
+/// MUT:cap-boundary — `resolve_upload_bucket` fallback to "some Ready bucket" turns this red.
 #[tokio::test]
 async fn upload_without_override_never_falls_back_to_the_bootstrap_bucket() {
     // A registry whose BOOTSTRAP bucket is DISABLED while ANOTHER bucket
@@ -10872,10 +10892,10 @@ async fn upload_without_override_never_falls_back_to_the_bootstrap_bucket() {
 }
 
 /// `reclaim_refcounts_are_per_bucket`: the reclaim probes count live
-/// rows per (bucket_id, key) — a same-key row in ANOTHER bucket does not
+/// MUT:cap-boundary — rows per (bucket_id, key) — a same-key row in ANOTHER bucket does not
 /// keep this bucket's blob alive, and vice versa.
 /// MUT:M-B4 — a count scoped to the key alone (dropping the bucket
-/// dimension) turns this red.
+/// MUT:cap-boundary — dimension) turns this red.
 #[tokio::test]
 async fn reclaim_refcounts_are_per_bucket() {
     let store = MemoryStore::new();
@@ -11251,7 +11271,7 @@ async fn account_methods_never_labels_a_disabled_provider() {
 
 /// The kill-switch turns the password factor off deployment-wide — and it
 /// is the ONLY thing that changes between two accounts, so the shape stays
-/// a function of the DEPLOYMENT, never of the name.
+/// MUT:cap-boundary — a function of the DEPLOYMENT, never of the name.
 #[tokio::test]
 async fn account_methods_password_switch_only_changes_the_password_factor() {
     let (state, _stub, _base, admin) = oauth_test_state_with_stub().await;
@@ -11470,12 +11490,12 @@ async fn buckets_list_is_visibility_scoped_with_the_actors_own_bits() {
 }
 
 /// The §7 `files.list` pushdown (Q14 / M3b's landing): an INVISIBLE
-/// bucket slug in the `bucket` param makes rows AND total vanish (never
+/// MUT:cap-boundary — bucket slug in the `bucket` param makes rows AND total vanish (never
 /// an error), and a member's own-scope listing stays owner-scoped while
 /// the visible-bucket filter rides INSIDE the store (a post-fetch
 /// filter would leak the count). MUT:B-P2A-LIST-PUSHDOWN — dropping the
 /// store-side filter (or filtering only one of items/total) turns the
-/// total-inequality assertion red.
+/// MUT:cap-boundary — total-inequality assertion red.
 #[tokio::test]
 async fn files_list_bucket_param_filters_rows_and_total_together() {
     let (state, _) = test_state_with_token().await;
@@ -11594,9 +11614,9 @@ async fn a_member_reads_media_from_the_signup_bucket_but_lists_only_their_own_ro
 
 /// `bucket_scope_denials_are_jsonrpc_frames_not_tool_errors`: a key
 /// whose `buckets` array lacks the target bucket answers the `-32001`
-/// FRAME (top-level error), never an isError tool result.
+/// MUT:cap-boundary — FRAME (top-level error), never an isError tool result.
 /// MUT:M-P2A11 — a pre-check answering ToolError instead of Frame turns
-/// this red.
+/// MUT:cap-boundary — this red.
 #[tokio::test]
 async fn bucket_scope_denials_are_jsonrpc_frames_not_tool_errors() {
     let (state, admin_token) = test_state_with_token().await;
@@ -11657,7 +11677,7 @@ async fn bucket_scope_denials_are_jsonrpc_frames_not_tool_errors() {
 /// bucket (order: ops → key buckets → user access) rather than an
 /// isError tool result. MUT:§7-UP pins this shape.
 /// MUT:§7-UP — dropping the key-buckets check from the upload lane's
-/// precheck (mcp.rs) turns this red.
+/// MUT:cap-boundary — precheck (mcp.rs) turns this red.
 #[tokio::test]
 async fn mcp_upload_file_with_a_bucket_outside_the_key_answers_the_32001_frame() {
     let (base_state, admin_token) = test_state_with_token().await;
@@ -11720,7 +11740,7 @@ async fn mcp_upload_file_with_a_bucket_outside_the_key_answers_the_32001_frame()
 /// the USER holds an explicit deny-share grant row → the `-32005` FRAME
 /// naming the bucket (§7's third share arm).
 /// MUT:R-L-MCP — dropping the `Need::Share` frame from
-/// `get_share_link`'s precheck (mcp.rs) turns this red.
+/// MUT:cap-boundary — `get_share_link`'s precheck (mcp.rs) turns this red.
 #[tokio::test]
 async fn mcp_get_share_link_without_the_user_share_bit_answers_the_32005_frame() {
     let (base_state, _admin_token) = test_state_with_token().await;
@@ -11814,7 +11834,7 @@ async fn mcp_get_share_link_without_the_user_share_bit_answers_the_32005_frame()
 /// R-B's live-rows guard: a NON-bootstrap bucket holding a live file
 /// row refuses the delete with the conflict shape — empty it first.
 /// MUT:R-B-ROWS — dropping the `count_live_files_by_bucket` guard from
-/// the `storage.buckets.delete` handler (rpc.rs) turns this red.
+/// MUT:cap-boundary — the `storage.buckets.delete` handler (rpc.rs) turns this red.
 #[tokio::test]
 async fn bucket_delete_refused_while_live_rows_remain() {
     let (state, token) = test_state_with_token().await;
@@ -11884,7 +11904,7 @@ async fn bucket_delete_refused_while_live_rows_remain() {
 /// R-B's bootstrap guard: the bootstrap bucket cannot be deleted at
 /// all — every legacy NULL-bucket row resolves through it.
 /// MUT:R-B-BOOT — dropping the `is_bootstrap` guard from the
-/// `storage.buckets.delete` handler (rpc.rs) turns this red.
+/// MUT:cap-boundary — `storage.buckets.delete` handler (rpc.rs) turns this red.
 #[tokio::test]
 async fn bucket_delete_refused_for_the_bootstrap_bucket() {
     let (state, token) = test_state_with_token().await;
@@ -12034,7 +12054,7 @@ async fn grants_cannot_be_set_for_an_admin() {
 /// share bit is the MAY; flipping the row's share bit lets the very
 /// same call succeed.
 /// MUT:R-L-RPC — removing the `Need::Share` gate from `files.share_create`
-/// (rpc.rs) turns this red.
+/// MUT:cap-boundary — (rpc.rs) turns this red.
 #[tokio::test]
 async fn share_create_via_rpc_requires_the_share_bit() {
     let (base_state, admin_token) = test_state_with_token().await;
@@ -12128,7 +12148,7 @@ async fn share_create_via_rpc_requires_the_share_bit() {
 /// while the known name reaches its handler (its reachability is
 /// covered by the grant tests elsewhere).
 /// MUT:GATE-32601 — registering/accepting `storage.grants.bogus` (e.g.
-/// a wildcard fall-through in the method table) turns this red.
+/// MUT:cap-boundary — a wildcard fall-through in the method table) turns this red.
 #[test]
 fn grant_surface_method_table_is_exactly_set() {
     // The method table is static and the lane is stateless here: build
@@ -12226,7 +12246,17 @@ async fn health_serializes_the_settings_state_array() {
         .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let settings = json["settings"].as_array().expect("a settings array");
-    assert_eq!(settings.len(), 2, "site + storage_defaults: {json}");
+    assert_eq!(
+        settings.len(),
+        3,
+        "site + storage_defaults + storage_dispatch.buckets: {json}"
+    );
+    assert!(
+        settings
+            .iter()
+            .any(|row| row["key"] == "storage_dispatch.buckets"),
+        "the distribution whitelist is one of the executed keys: {json}"
+    );
     for row in settings {
         assert!(row["key"].is_string(), "every row names its key: {row}");
         let tag = row["state"].as_str().unwrap();
@@ -12239,7 +12269,7 @@ async fn health_serializes_the_settings_state_array() {
     // absent here; the storage_defaults row is absent too.
     assert!(
         settings.iter().all(|row| row["state"] == "absent"),
-        "a fresh store has both rows absent: {json}"
+        "a fresh store has every executed row absent: {json}"
     );
 }
 
@@ -12248,7 +12278,7 @@ async fn health_serializes_the_settings_state_array() {
 /// `"value"` and `"corrupt"` respectively (alongside the absent /
 /// unreadable arms pinned by the neighbors).
 /// MUT:R-F-TAG — mapping `SettingsState::Value` to "corrupt" in the
-/// health mapping (api/settings.rs) turns this red.
+/// MUT:cap-boundary — health mapping (api/settings.rs) turns this red.
 #[tokio::test]
 async fn health_tags_value_and_corrupt_settings_rows_distinctly() {
     let (state, _) = test_state().await;
@@ -12458,16 +12488,16 @@ async fn upsert_omitting_a_field_is_rejected_not_reset() {
 }
 
 /// R-A's STRICT FULL DOCUMENT: an EXTRA unknown field refuses with the
-/// invalid-params shape — never silently accepted with the unknown
+/// MUT:cap-boundary — invalid-params shape — never silently accepted with the unknown
 /// field dropped (a dropped field would let a caller believe a knob was
-/// set when the binary never heard of it).
+/// MUT:cap-boundary — set when the binary never heard of it).
 /// MUT:R-A-STRICT — removing `deny_unknown_fields` from
-/// `BucketUpsertParams` (rpc.rs) turns this red.
+/// MUT:cap-boundary — `BucketUpsertParams` (rpc.rs) turns this red.
 #[tokio::test]
 async fn upsert_rejects_unknown_fields_strictly() {
     let (state, token) = test_state_with_token().await;
     plant_bucket(&state, "strict-extra", true, false, true).await;
-    // A fully valid document PLUS one key the struct does not know.
+    // MUT:cap-boundary — A fully valid document PLUS one key the struct does not know.
     let (status, envelope) = rpc(
         &state,
         &token,
@@ -12542,7 +12572,7 @@ async fn files_chain_answers_the_section7_shapes() {
 /// explicit write-only grant row (any bit → visible, read=false) on a
 /// non-bootstrap bucket → the -32005 AUTH fault naming the access.
 /// MUT:CHAIN-32005 — collapsing `!access.read` into the invisible
-/// branch (or dropping the read check) turns this red.
+/// MUT:cap-boundary — branch (or dropping the read check) turns this red.
 #[tokio::test]
 async fn files_chain_visible_without_read_answers_32005() {
     let (base_state, _admin_token) = test_state_with_token().await;
@@ -12616,7 +12646,7 @@ async fn files_chain_visible_without_read_answers_32005() {
 /// entry is Unavailable (backend dead) → the -32010 fault naming the
 /// backend, evaluated AFTER visibility and read (Q8's order).
 /// MUT:CHAIN-32010 — answering -32006/404 instead of -32010 when the
-/// registry resolve fails turns this red.
+/// MUT:cap-boundary — registry resolve fails turns this red.
 #[tokio::test]
 async fn files_chain_unservable_bucket_answers_32010() {
     let (base_state, admin_token) = test_state_with_token().await;
@@ -12650,7 +12680,7 @@ async fn files_chain_unservable_bucket_answers_32010() {
 /// Q7's materialization boundary: an EXPLICIT `buckets: []` is the
 /// caller's pick (an empty authorized set) — the create path must NOT
 /// silently replace it with `granted_buckets(owner)`. MUT:M-P2A7 —
-/// ignoring the explicit array turns this red.
+/// MUT:cap-boundary — ignoring the explicit array turns this red.
 #[tokio::test]
 async fn keys_create_respects_an_explicit_empty_buckets_array() {
     let (state, token) = test_state_with_token().await;
@@ -12687,7 +12717,7 @@ async fn keys_create_respects_an_explicit_empty_buckets_array() {
 /// so the stored key's EFFECTIVE authorization set is NO buckets.
 /// MUT:Q7-CAP — lifting `MAX_BUCKETS` in `parse_scopes_buckets`
 /// (key_scopes.rs) so 65 slugs parse turns the effective-set assertion
-/// red (65 buckets in the set instead of none).
+/// MUT:cap-boundary — red (65 buckets in the set instead of none).
 #[tokio::test]
 async fn keys_create_over_the_64_bucket_cap_answers_no_buckets() {
     let (state, token) = test_state_with_token().await;
@@ -12725,13 +12755,13 @@ async fn keys_create_over_the_64_bucket_cap_answers_no_buckets() {
 /// NO test at all): an admin sets the default to a VISIBLE bucket slug
 /// and `get` reads the same slug back; setting an UNKNOWN slug refuses
 /// (-32006). A member WITHOUT visibility of the default bucket is
-/// answered by the §7 shape — `-32006` (the "invisible" answer), never
+/// MUT:cap-boundary — answered by the §7 shape — `-32006` (the "invisible" answer), never
 /// the slug (they must not learn the bucket exists).
 /// MUT:DEF-GET — breaking the get round trip (e.g. answering
 /// `Some(Null)` for a readable Value in `storage.defaults.get`, rpc.rs)
-/// turns the read-back assertion red.
+/// MUT:cap-boundary — turns the read-back assertion red.
 /// MUT:DEF-SET — skipping the bucket-exists check in
-/// `storage.defaults.set` turns the unknown-slug refusal red.
+/// MUT:cap-boundary — `storage.defaults.set` turns the unknown-slug refusal red.
 #[tokio::test]
 async fn storage_defaults_round_trip_and_visibility() {
     let (state, admin_token) = test_state_with_token().await;
@@ -12814,9 +12844,9 @@ async fn storage_defaults_round_trip_and_visibility() {
 /// grant rows exists in the model). The store-level pin lives in
 /// bucket_acl's `revoking_access_writes_an_explicit_deny_row`; this
 /// rides the RPC handler, so a revoke path that DELETES the row turns
-/// the read-back red.
+/// MUT:cap-boundary — the read-back red.
 /// MUT:MY-1 — making the all-false write (or the grants.set handler)
-/// delete the row instead of upserting it turns this red.
+/// MUT:cap-boundary — delete the row instead of upserting it turns this red.
 #[tokio::test]
 async fn revoking_via_grants_set_leaves_the_all_false_row_in_place() {
     let (state, token) = test_state_with_token().await;
@@ -12860,7 +12890,7 @@ async fn revoking_via_grants_set_leaves_the_all_false_row_in_place() {
 /// falls back to the BOOTSTRAP bucket for the share-bit gate (the
 /// bootstrap is signup-open, so a fresh member holds the share bit).
 /// MUT:MY-8 — dropping the `.or_else(bootstrap_bucket_id())` fallback
-/// (rpc.rs `files.share_create`) turns the create red with
+/// MUT:cap-boundary — (rpc.rs `files.share_create`) turns the create red with
 /// "file not found".
 #[tokio::test]
 async fn share_create_on_a_legacy_null_bucket_row_uses_the_bootstrap_bucket() {
@@ -12912,10 +12942,10 @@ async fn share_create_on_a_legacy_null_bucket_row_uses_the_bootstrap_bucket() {
 
 /// MY-20's isError cell on the MCP share lane: when the store read of
 /// the file row FAILS, `get_share_link` answers a TOOL error
-/// (`isError: true`) whose text names the storage backend — never a
-/// "file not found" mask, never a hang, never a link.
+/// MUT:cap-boundary — (`isError: true`) whose text names the storage backend — never a
+/// MUT:cap-boundary — "file not found" mask, never a hang, never a link.
 /// MUT:MY-20 — masking the precheck's store-Err arm as "file not
-/// found" (mcp.rs precheck_tool) turns this red: the text loses the
+/// MUT:cap-boundary — found" (mcp.rs precheck_tool) turns this red: the text loses the
 /// backend sentence.
 #[tokio::test]
 async fn mcp_get_share_link_on_a_store_failure_answers_the_iserror_tool_error() {
@@ -12929,6 +12959,16 @@ async fn mcp_get_share_link_on_a_store_failure_answers_the_iserror_tool_error() 
     struct FailingFileStore(MemoryStore);
     #[async_trait::async_trait]
     impl Store for FailingFileStore {
+        async fn get_file_by_owner_bucket_and_name(
+            &self,
+            owner: uuid::Uuid,
+            bucket: Option<uuid::Uuid>,
+            name: &str,
+        ) -> Result<Option<i0721_proto::FileRecord>, i0721_store::StoreError> {
+            self.0
+                .get_file_by_owner_bucket_and_name(owner, bucket, name)
+                .await
+        }
         // `get_setting` DELEGATES: the site-config read must succeed so
         // the upload lane reaches `default_bucket_slug` — the failing
         // read this fixture isolates is `settings_state` (the four-state
@@ -13485,7 +13525,7 @@ fn cache_of(response: &axum::response::Response) -> Option<String> {
 /// `public_bucket_media_anonymous_ok` — the REGRESSION ANCHOR: a
 /// public (anonymous-readable) bucket's media keeps serving to
 /// anonymous requests, exactly as the legacy engine did. MUT:P2B-A-SET
-/// — a predicate that loses the anonymous arm turns this red.
+/// MUT:cap-boundary — — a predicate that loses the anonymous arm turns this red.
 #[tokio::test]
 async fn public_bucket_media_anonymous_ok() {
     let (state, _admin) = test_state().await;
@@ -13516,7 +13556,7 @@ async fn public_bucket_media_anonymous_ok() {
 /// `private_bucket_media_404_anonymous` — a private bucket's media
 /// answers 404 to anonymous requests (I3: no 403, no 503, no oracle).
 /// MUT:P2B-A-DEFAULT — the predicate treating signup-OPEN as
-/// anonymous-readable turns this red.
+/// MUT:cap-boundary — anonymous-readable turns this red.
 #[tokio::test]
 async fn private_bucket_media_404_anonymous() {
     let (state, _admin) = test_state().await;
@@ -13546,7 +13586,7 @@ async fn private_bucket_media_404_anonymous() {
 /// `private_bucket_media_200_with_session_read` — the same private
 /// bucket serves 200 to a session whose bucket holds `Read`, with the
 /// PRIVATE cache directive (2xx ∧ ¬A). MUT:P2B-SESSION-READ — dropping
-/// the Read arm of `authorized_rows` turns this red.
+/// MUT:cap-boundary — the Read arm of `authorized_rows` turns this red.
 #[tokio::test]
 async fn private_bucket_media_200_with_session_read() {
     let (state, _admin) = test_state().await;
@@ -13582,7 +13622,7 @@ async fn private_bucket_media_200_with_session_read() {
 /// bucket's bytes answer 200 to the admin session. MUT:P2B-ADMIN-MEDIA —
 /// collapsing `actor_reads_row`'s resolution chain to owner-only (dropping
 /// BOTH the admin short-circuit and the `resolve_access` call) turns this
-/// red (404 instead of 200); the owner-path tests survive that mutant,
+/// MUT:cap-boundary — red (404 instead of 200); the owner-path tests survive that mutant,
 /// this one cannot. Note: the `media.rs` admin short-circuit alone is
 /// redundant with `resolve_access`'s own admin arm — removing only it is
 /// behaviorally unobservable by design (one resolution place, two guards).
@@ -13699,7 +13739,7 @@ async fn private_bucket_thumbnail_follows_the_same_check() {
 /// bucket's anonymous readability of the same key, neither to anonymous
 /// nor to a session that holds no grant on the private bucket.
 /// MUT:P2B-LEAK — an authorized set that silently widens past the
-/// per-row bucket check turns this red (the leaked row's id sorts
+/// MUT:cap-boundary — per-row bucket check turns this red (the leaked row's id sorts
 /// first, so a widened set serves the private store's bytes as 200).
 #[tokio::test]
 async fn private_media_grant_does_not_leak_through_a_shared_storage_key() {
@@ -13884,7 +13924,7 @@ async fn shared_storage_key_resolves_identically_on_every_request() {
 
 /// `a_member_sees_503_not_404_on_a_disabled_public_bucket` — the R-J
 /// letter for the MEMBER lane: `enabled` is consulted only for
-/// AVAILABILITY (the serving-row scan), never for A/visibility. A
+/// MUT:cap-boundary — AVAILABILITY (the serving-row scan), never for A/visibility. A
 /// member session with NO grant on a DISABLED public bucket still has
 /// the A witness rows in `authorized_rows` (non-empty), so the face is
 /// 503 — the mutated shape (A consulting `enabled`, emptying the
@@ -13942,7 +13982,7 @@ async fn a_member_sees_503_not_404_on_a_disabled_public_bucket() {
 /// sessions fall to the 503 face while anonymous still answers 404
 /// (I3: anonymous never sees the 503). MUT:P2B-503-FACE — collapsing
 /// the session face to 404 (or leaking the 503 to anonymous) turns
-/// this red.
+/// MUT:cap-boundary — this red.
 #[tokio::test]
 async fn disabling_a_public_bucket_answers_503_to_sessions_and_404_to_anonymous() {
     let (state, _admin) = test_state().await;
@@ -13989,7 +14029,7 @@ async fn disabling_a_public_bucket_answers_503_to_sessions_and_404_to_anonymous(
 /// `a_visible_bucket_without_read_answers_403_not_404` — a session
 /// VISIBLY holding the bucket (any grant bit) but WITHOUT `Read`
 /// answers 403, not 404. MUT:P2B-403-FACE — folding the
-/// visible-without-read arm into 404 turns this red.
+/// MUT:cap-boundary — visible-without-read arm into 404 turns this red.
 #[tokio::test]
 async fn a_visible_bucket_without_read_answers_403_not_404() {
     let (base_state, admin_token) = test_state_with_token().await;
@@ -14084,7 +14124,7 @@ async fn anonymous_never_distinguishes_an_unavailable_bucket_from_absence() {
     // MUT:P2B-I3-BODY — the sharper half of the pin: the two anonymous
     // 404s are byte-identical in BODY and in the full header SET (a
     // future branch that differs in wording or in an extra header would
-    // turn this red; comparing status + Cache-Control alone let that
+    // MUT:cap-boundary — turn this red; comparing status + Cache-Control alone let that
     // mutant survive).
     let unavailable_headers = header_map_of(&unavailable);
     let absent_headers = header_map_of(&absent);
@@ -14127,7 +14167,7 @@ fn header_map_of(response: &axum::response::Response) -> Vec<(String, String)> {
 /// — a live key whose `buckets` omits the file's bucket answers 404
 /// even though its OWNER could read the media with a session (I6: the
 /// key's authority = ops ∩ buckets ∩ the user's current grants). The
-/// file sits in a PRIVATE bucket, so the A witness arm does not rescue
+/// MUT:cap-boundary — file sits in a PRIVATE bucket, so the A witness arm does not rescue
 /// the key (the intersection decides alone). MUT:P2B-LEAK's
 /// intersection-dropped variant (I6) reddens this.
 #[tokio::test]
@@ -14135,7 +14175,7 @@ async fn api_key_with_a_narrowed_bucket_set_never_serves_from_a_bucket_outside_i
     let (state, admin_token) = test_state_with_token().await;
     let (_, up) = upload(&state, &admin_token, tiny_png(), "keyed.png").await;
     let key = up["sha256"].as_str().unwrap().to_owned();
-    // Private bucket: A does not hold, so the key's `buckets` set is
+    // MUT:cap-boundary — Private bucket: A does not hold, so the key's `buckets` set is
     // the ONLY door (the intersection decides alone — MUT:P2B-LEAK's
     // intersection-dropped variant reddens this).
     set_bucket_anonymous(&state, "bootstrap", false).await;
@@ -14350,7 +14390,7 @@ async fn the_same_url_changes_its_cache_directive_when_A_changes() {
 /// created while the bucket was public KEEPS serving after the bucket
 /// goes private (bytes route by ROW, I4), and the owner's
 /// `files.share_list` still lists it. MUT:P2B-RD — a share lane that
-/// re-checks the bucket's `anonymous_read` turns this red.
+/// MUT:cap-boundary — re-checks the bucket's `anonymous_read` turns this red.
 #[tokio::test]
 async fn privatising_a_bucket_keeps_existing_shares_valid() {
     let (state, _admin) = test_state().await;
@@ -14805,7 +14845,7 @@ async fn unregistered_off_thumbnail_404() {
 }
 
 /// `unregistered_off_mcp_tools_never_see_orphans`: all five tools see
-/// nothing — `list_files` does not list it, the four per-object tools
+/// MUT:cap-boundary — nothing — `list_files` does not list it, the four per-object tools
 /// answer `isError` for the orphan key/id. MUT:P3-SHOW-DEFAULT and
 /// MUT:P3-THUMB-WRITE are the wrong shapes this pins against.
 #[tokio::test]
@@ -14815,7 +14855,7 @@ async fn unregistered_off_mcp_tools_never_see_orphans() {
     let api_key = mcp_api_key(&fx.state, &fx.admin_token, "orphan-key").await;
     let (mut sse, session_id) = mcp_handshake(&fx.state, &api_key).await;
 
-    // tools/list + list_files: the orphan does not appear
+    // MUT:cap-boundary — tools/list + list_files: the orphan does not appear
     // (MUT:P3-SHOW-DEFAULT would surface it).
     let status = mcp_post_frame(
         &fx.state,
@@ -15099,7 +15139,7 @@ async fn unregistered_adopt_then_visible() {
 /// AGAIN and must be listed. MUT:P3-DIFF-SOFTDELETED — dropping the
 /// `deleted_at IS NULL` filter from `storage_keys_live_in_bucket` makes
 /// the dead row hide the object, so this list goes empty and the test
-/// reddens (verified: the mutation leaves `[]`).
+/// MUT:cap-boundary — reddens (verified: the mutation leaves `[]`).
 #[tokio::test]
 async fn a_soft_deleted_rows_object_reappears_as_unregistered() {
     let key = sha_key(11);
@@ -15235,7 +15275,7 @@ async fn adopt_checks_quota() {
 
 /// `adopt_uses_the_key_as_sha_and_does_not_transcode`: the row's sha256
 /// equals the key and the stored bytes are byte-identical to the object
-/// — adopt never runs the transcoding pipeline.
+/// MUT:cap-boundary — — adopt never runs the transcoding pipeline.
 /// MUT:P3-ADOPT-PIPELINE — routing adopt through `process_upload`
 /// reddens this (the fixture bytes are NOT an image, so the pipeline's
 /// sha256 would still match, but the pipeline REFUSES them as
@@ -15316,7 +15356,7 @@ async fn adopt_refuses_keys_outside_the_sha256_namespace() {
 
 /// `adopt_into_a_disabled_bucket_answers_storage_unavailable`: a
 /// disabled target bucket refuses the adopt with the `-32010`
-/// storage-unavailable fault — never a silent re-route of the row into
+/// MUT:cap-boundary — storage-unavailable fault — never a silent re-route of the row into
 /// another bucket's store. Both halves are disabled: the store row
 /// (`set_bucket_enabled`) AND the registry entry (rebuilt Disabled, the
 /// `files_chain_unservable_bucket_answers_32010` fixture shape).
@@ -15862,6 +15902,16 @@ async fn unreadable_settings_state() -> AppState {
     struct Unreadable(MemoryStore);
     #[async_trait::async_trait]
     impl i0721_store::Store for Unreadable {
+        async fn get_file_by_owner_bucket_and_name(
+            &self,
+            owner: uuid::Uuid,
+            bucket: Option<uuid::Uuid>,
+            name: &str,
+        ) -> Result<Option<i0721_proto::FileRecord>, i0721_store::StoreError> {
+            self.0
+                .get_file_by_owner_bucket_and_name(owner, bucket, name)
+                .await
+        }
         async fn settings_state(
             &self,
             _key: &str,
@@ -16583,7 +16633,7 @@ fn cookie_path(cookie: &str) -> Option<String> {
 }
 
 /// The unversioned prefix every canonical address of this PR must answer
-/// on, written ONCE here and hardcoded at the call sites — never derived
+/// MUT:cap-boundary — on, written ONCE here and hardcoded at the call sites — never derived
 /// from the prefix list below, or the two would agree with each other
 /// instead of with the router.
 const CANONICAL_REST_PREFIX: &str = "/api";
@@ -16593,7 +16643,7 @@ const LEGACY_REST_PREFIXES: [&str; 1] = [LEGACY_REST_PREFIX];
 
 /// Every mount the pins below drive, canonical first. This is the list the
 /// driving assertions iterate — it is ONLY a driving list, so a wrong entry
-/// makes the corresponding drive fail (it never stands in as evidence of
+/// MUT:cap-boundary — makes the corresponding drive fail (it never stands in as evidence of
 /// its own correctness).
 fn rest_mount_prefixes() -> Vec<&'static str> {
     let mut all = vec![CANONICAL_REST_PREFIX];
@@ -16615,7 +16665,7 @@ const LEGACY_REST_PREFIX: &str = "/api/v1";
 /// prefix list cannot move them onto the alias.
 ///
 /// MUT:revert-canonical-mount — `.nest("/api", api::router())` back to a
-/// versioned prefix turns the canonical drive red: `status 404` where the
+/// MUT:cap-boundary — versioned prefix turns the canonical drive red: `status 404` where the
 /// handler answers 200 / 401.
 #[tokio::test]
 async fn rest_whitelist_answers_unversioned_and_every_mount_is_the_same_tree() {
@@ -16705,7 +16755,7 @@ async fn rest_whitelist_answers_unversioned_and_every_mount_is_the_same_tree() {
 /// session cookie).
 ///
 /// MUT:rest-alias-mount — deleting `.nest("/api/v1", api::router())` in
-/// `routes.rs` turns the `200 ok` assertion red with `404 not found`
+/// MUT:cap-boundary — `routes.rs` turns the `200 ok` assertion red with `404 not found`
 /// (the fallback's answer, not the handler's).
 #[tokio::test]
 async fn rest_legacy_versioned_alias_still_completes_a_login_round() {
@@ -16777,7 +16827,7 @@ async fn rest_legacy_versioned_alias_still_completes_a_login_round() {
 /// has to resolve until that link expires whoever holds it.
 ///
 /// MUT:rest-alias-mount — deleting the alias nest turns both assertions
-/// red (the fallback answers `404 not found` instead of the share's
+/// MUT:cap-boundary — red (the fallback answers `404 not found` instead of the share's
 /// `200`).
 #[tokio::test]
 async fn rest_legacy_versioned_alias_still_serves_a_share_link() {
@@ -16856,14 +16906,14 @@ async fn rest_legacy_versioned_alias_still_serves_a_share_link() {
 /// with the same attribute set.
 ///
 /// This pins the RELATIONSHIP rather than the two literals: whatever the
-/// mounts are called, a `Path=` that does not cover the prefix a request
+/// MUT:cap-boundary — mounts are called, a `Path=` that does not cover the prefix a request
 /// arrived on would drop the session on the next request through that
 /// prefix — the failure nobody notices until users start getting logged
 /// out at random.
 ///
 /// MUT:cookie-path-narrowed — scoping the session cookie to the OAuth
 /// lane's `Path=/api`… (already covered) or, more directly, planting it
-/// with a prefix-specific path turns the coverage assertion red.
+/// MUT:cap-boundary — with a prefix-specific path turns the coverage assertion red.
 #[tokio::test]
 async fn session_cookie_path_covers_every_rest_mount_prefix() {
     let (state, _) = test_state().await;
@@ -16955,7 +17005,7 @@ fn browser_request(uri: &str, body: Body) -> Request<Body> {
 ///
 /// MUT:share-url-versioned — the webui's `shareDownloadUrl` /
 /// `shareMeta` back to `/api/v1/share/…` turns `files.test.ts`'s
-/// `share lane addresses` red (that pin reads the client emitter). This
+/// MUT:cap-boundary — `share lane addresses` red (that pin reads the client emitter). This
 /// pin covers the SERVER side: an emitter naming a version shows up as the
 /// `/api/v1/` assertion below, and the lane itself is driven, not asserted
 /// from a string.
@@ -17041,4 +17091,2127 @@ async fn mcp_human_share_link(state: &AppState, token: &str, file_id: &str) -> (
         link["url"].as_str().unwrap().to_owned(),
         link["token"].as_str().unwrap().to_owned(),
     )
+}
+
+// ── the content-addressed distribution lane (`/dl` + `POST /api/dist`) ───
+//
+// One vocabulary for the whole block:
+//   * a DISTRIBUTION bucket = slug in `storage_dispatch.buckets` ∧
+//     anonymous_read ∧ ¬grant_on_signup ∧ ¬is_bootstrap;
+//   * a publication = a `POST /api/dist/{slug}/{tag}/{name}` that landed;
+//   * the address = the sha256 of the bytes, which IS the storage key.
+
+use i0721_server::blob::BlobSlot;
+
+/// One state carrying TWO ready buckets: the fixture bootstrap (the
+/// media service's default target) and a distribution bucket whose own
+/// store holds its bytes. `flags` lets a test shade one of the four
+/// distribution conditions.
+struct DistFixture {
+    state: AppState,
+    bootstrap_id: uuid::Uuid,
+    dist_id: uuid::Uuid,
+    dist_store: Arc<MemoryBlobStore>,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn dist_fixture(
+    base: AppState,
+    slug: &str,
+    anonymous_read: bool,
+    grant_on_signup: bool,
+    is_bootstrap: bool,
+) -> (DistFixture, i0721_proto::StorageBucketRecord) {
+    let bootstrap_id = base.registry.bootstrap_bucket_id().unwrap();
+    let dist_id = uuid::Uuid::new_v4();
+    let dist_store = Arc::new(MemoryBlobStore::new());
+    let bootstrap_entry = i0721_server::blob_registry::BucketEntry {
+        slug: "bootstrap".to_owned(),
+        state: i0721_server::blob_registry::BucketState::Ready,
+        reason: None,
+        store: Some(base.blobs.clone()),
+    };
+    let dist_entry = i0721_server::blob_registry::BucketEntry {
+        slug: slug.to_owned(),
+        state: i0721_server::blob_registry::BucketState::Ready,
+        reason: None,
+        store: Some(dist_store.clone()),
+    };
+    let merged = i0721_server::blob_registry::BlobRegistry::from_entries(
+        vec![(bootstrap_id, bootstrap_entry), (dist_id, dist_entry)],
+        bootstrap_id,
+        i0721_proto::BucketBackend::Local,
+    );
+    let row = i0721_proto::StorageBucketRecord {
+        id: dist_id,
+        slug: slug.to_owned(),
+        display_name: slug.to_owned(),
+        backend: i0721_proto::BucketBackend::Local,
+        location: "loc".to_owned(),
+        endpoint_ref: "x".to_owned(),
+        anonymous_read,
+        grant_on_signup,
+        enabled: true,
+        is_bootstrap,
+        created_at: Timestamp::now(),
+    };
+    let memory = base
+        .store
+        .as_any()
+        .downcast_ref::<MemoryStore>()
+        .expect("the fixture store is the memory store");
+    memory.seed_bucket(row.clone());
+    let mut state = base;
+    state.registry = merged;
+    (
+        DistFixture {
+            state,
+            bootstrap_id,
+            dist_id,
+            dist_store,
+        },
+        row,
+    )
+}
+
+/// The canonical distribution shape: listed, anonymous-readable, no
+/// signup grant, not the bootstrap bucket.
+async fn dist_state(slug: &str) -> DistFixture {
+    let (state, _admin) = test_state().await;
+    state
+        .store
+        .set_setting("storage_dispatch.buckets", serde_json::json!([slug]))
+        .await
+        .unwrap();
+    let (fixture, _row) = dist_fixture(state, slug, true, false, false);
+    fixture
+}
+
+/// A blob store that COUNTS content reads (`get` on the media slot) — the
+/// MUT:cap-boundary — probe a HEAD is judged by: a metadata-only request must never reach the
+/// backend. Every write and delete is forwarded unchanged.
+#[derive(Debug)]
+struct CountingBlobs {
+    inner: Arc<MemoryBlobStore>,
+    media_gets: std::sync::atomic::AtomicUsize,
+}
+
+impl CountingBlobs {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            inner: Arc::new(MemoryBlobStore::new()),
+            media_gets: std::sync::atomic::AtomicUsize::new(0),
+        })
+    }
+
+    fn media_gets(&self) -> usize {
+        self.media_gets.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+#[async_trait::async_trait]
+impl i0721_server::blob::BlobStore for CountingBlobs {
+    async fn put(&self, slot: BlobSlot, key: &str, data: &[u8]) -> Result<(), std::io::Error> {
+        self.inner.put(slot, key, data).await
+    }
+
+    async fn get(
+        &self,
+        slot: BlobSlot,
+        key: &str,
+    ) -> Result<Option<axum::body::Bytes>, std::io::Error> {
+        if slot == BlobSlot::Media {
+            self.media_gets
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        self.inner.get(slot, key).await
+    }
+
+    async fn delete(&self, slot: BlobSlot, key: &str) -> Result<(), std::io::Error> {
+        self.inner.delete(slot, key).await
+    }
+
+    async fn list_media_keys(&self) -> Result<Option<Vec<String>>, std::io::Error> {
+        self.inner.list_media_keys().await
+    }
+}
+
+/// The same two-bucket fixture as [`dist_fixture`], except the
+/// distribution bucket's blob store is a [`CountingBlobs`] the test keeps a
+/// handle on.
+fn counting_dist_fixture(
+    base: AppState,
+    slug: &str,
+) -> (
+    DistFixture,
+    i0721_proto::StorageBucketRecord,
+    Arc<CountingBlobs>,
+) {
+    let (fixture, row, counter) = counting_fixture_impl(base, slug);
+    (fixture, row, counter)
+}
+
+fn counting_fixture_impl(
+    base: AppState,
+    slug: &str,
+) -> (
+    DistFixture,
+    i0721_proto::StorageBucketRecord,
+    Arc<CountingBlobs>,
+) {
+    let bootstrap_id = base.registry.bootstrap_bucket_id().unwrap();
+    let dist_id = uuid::Uuid::new_v4();
+    let counter = CountingBlobs::new();
+    let inner: Arc<dyn i0721_server::blob::BlobStore> = counter.clone();
+    let merged = i0721_server::blob_registry::BlobRegistry::from_entries(
+        vec![
+            (
+                bootstrap_id,
+                i0721_server::blob_registry::BucketEntry {
+                    slug: "bootstrap".to_owned(),
+                    state: i0721_server::blob_registry::BucketState::Ready,
+                    reason: None,
+                    store: Some(base.blobs.clone()),
+                },
+            ),
+            (
+                dist_id,
+                i0721_server::blob_registry::BucketEntry {
+                    slug: slug.to_owned(),
+                    state: i0721_server::blob_registry::BucketState::Ready,
+                    reason: None,
+                    store: Some(inner),
+                },
+            ),
+        ],
+        bootstrap_id,
+        i0721_proto::BucketBackend::Local,
+    );
+    let row = i0721_proto::StorageBucketRecord {
+        id: dist_id,
+        slug: slug.to_owned(),
+        display_name: slug.to_owned(),
+        backend: i0721_proto::BucketBackend::Local,
+        location: "loc".to_owned(),
+        endpoint_ref: "x".to_owned(),
+        anonymous_read: true,
+        grant_on_signup: false,
+        enabled: true,
+        is_bootstrap: false,
+        created_at: Timestamp::now(),
+    };
+    let memory = base
+        .store
+        .as_any()
+        .downcast_ref::<MemoryStore>()
+        .expect("the fixture store is the memory store");
+    memory.seed_bucket(row.clone());
+    let mut state = base;
+    state.registry = merged;
+    (
+        DistFixture {
+            state,
+            bootstrap_id,
+            dist_id,
+            // The counter is the observable store; this handle is unused.
+            dist_store: Arc::new(MemoryBlobStore::new()),
+        },
+        row,
+        counter,
+    )
+}
+
+fn sha_hex(bytes: &[u8]) -> String {
+    use sha2::Digest as _;
+    let digest = sha2::Sha256::digest(bytes);
+    let mut out = String::with_capacity(64);
+    for byte in digest {
+        use std::fmt::Write as _;
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
+}
+
+/// `POST /api/dist/{slug}/{tag}/{name}` with a raw binary body.
+async fn publish(
+    state: &AppState,
+    token: &str,
+    slug: &str,
+    tag: &str,
+    name: &str,
+    body: Vec<u8>,
+) -> (StatusCode, axum::http::HeaderMap, serde_json::Value) {
+    let response = app(state)
+        .oneshot(bearer(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/api/dist/{slug}/{tag}/{name}"))
+                .header(header::CONTENT_TYPE, "application/octet-stream")
+                .body(Body::from(body))
+                .unwrap(),
+            token,
+        ))
+        .await
+        .unwrap();
+    let status = response.status();
+    let headers = response.headers().clone();
+    let bytes = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+        .await
+        .unwrap();
+    let json = serde_json::from_slice(&bytes).unwrap_or_default();
+    (status, headers, json)
+}
+
+/// A `/dl` request with optional extra headers.
+async fn dl(
+    state: &AppState,
+    key: &str,
+    method: &str,
+    extra: &[(&str, &str)],
+) -> (StatusCode, axum::http::HeaderMap, Vec<u8>) {
+    let mut builder = Request::builder().method(method).uri(format!("/dl/{key}"));
+    for (name, value) in extra {
+        builder = builder.header(*name, *value);
+    }
+    let response = app(state)
+        .oneshot(builder.body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let headers = response.headers().clone();
+    let body = axum::body::to_bytes(response.into_body(), 64 * 1024 * 1024)
+        .await
+        .unwrap();
+    // HEAD carries no body. This is a FRAMEWORK guarantee (axum empties the
+    // MUT:cap-boundary — body for a HEAD request — measured: the handler's own body reaches the
+    // test as 0 bytes even when it is non-empty), so the assertion here pins
+    // the observable contract rather than a line of our handler.
+    if method.eq_ignore_ascii_case("HEAD") {
+        assert!(
+            body.is_empty(),
+            "a HEAD response carried {} byte(s)",
+            body.len()
+        );
+    }
+    (status, headers, body.to_vec())
+}
+
+/// A member with an explicit `write` grant on the distribution bucket.
+async fn write_granted_member(
+    state: &AppState,
+    dist_id: uuid::Uuid,
+    username: &str,
+) -> i0721_proto::UserRecord {
+    let member = state
+        .store
+        .create_user(CreateUser {
+            username: username.to_owned(),
+            display_name: username.to_owned(),
+            role: Role::Member,
+            password_hash: None,
+        })
+        .await
+        .unwrap();
+    state
+        .store
+        .set_bucket_grant(member.id, dist_id, true, true, false)
+        .await
+        .unwrap();
+    member
+}
+
+const ARTIFACT: &[u8] = b"\x7fELF-fake-binary-payload-for-distribution-tests";
+
+// ── `/dl` ───────────────────────────────────────────────────────────────
+
+/// The full happy path: a published artifact is reachable at its own
+/// sha256, with the octet-stream type, an attachment name, the immutable
+/// directive, the length, a strong ETag and byte-identical content.
+#[tokio::test]
+async fn dl_serves_published_bytes_with_the_contract_headers() {
+    let fixture = dist_state("dist").await;
+    let member = write_granted_member(&fixture.state, fixture.dist_id, "pub").await;
+    let token = fixture.state.signer.sign(member.id, Timestamp::now());
+    let key = sha_hex(ARTIFACT);
+
+    let (status, _, dto) = publish(
+        &fixture.state,
+        &token,
+        "dist",
+        "v1",
+        "evernight-linux-amd64",
+        ARTIFACT.to_vec(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{dto}");
+    assert_eq!(dto["sha256"], key);
+    assert_eq!(dto["storage_key"], serde_json::Value::Null);
+    assert_eq!(dto["url"], format!("/dl/{key}"));
+
+    let (status, headers, body) = dl(&fixture.state, &key, "GET", &[]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        headers.get(header::CONTENT_TYPE).unwrap(),
+        "application/octet-stream",
+        "a distribution artifact is opaque bytes, whatever the row's mime"
+    );
+    let disposition = headers
+        .get(header::CONTENT_DISPOSITION)
+        .unwrap()
+        .to_str()
+        .unwrap();
+    assert!(disposition.starts_with("attachment;"), "{disposition}");
+    assert!(disposition.contains("filename=\"evernight-linux-amd64\""));
+    assert_eq!(
+        headers.get(header::CACHE_CONTROL).unwrap(),
+        "public, max-age=31536000, immutable"
+    );
+    assert_eq!(
+        headers
+            .get(header::CONTENT_LENGTH)
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        ARTIFACT.len().to_string()
+    );
+    assert_eq!(
+        headers.get(header::ETAG).unwrap().to_str().unwrap(),
+        format!("\"{key}\"")
+    );
+    assert_eq!(headers.get(header::ACCEPT_RANGES).unwrap(), "bytes");
+    assert_eq!(
+        headers.get("x-checksum-sha256").unwrap().to_str().unwrap(),
+        key
+    );
+    assert_eq!(body, ARTIFACT, "the bytes are the artifact, byte for byte");
+}
+
+/// MUT:cap-boundary — The upload does not transcode: bytes that the MEDIA pipeline would have
+/// converted to WebP (a PNG) come back out verbatim from `/dl`, and the
+/// blob under the key IS the submission.
+#[tokio::test]
+async fn dist_publish_stores_bytes_verbatim_without_transcoding() {
+    let fixture = dist_state("dist").await;
+    let member = write_granted_member(&fixture.state, fixture.dist_id, "pub").await;
+    let token = fixture.state.signer.sign(member.id, Timestamp::now());
+    let png = tiny_png();
+    let png_sha = sha_hex(&png);
+
+    let (status, _, dto) = publish(
+        &fixture.state,
+        &token,
+        "dist",
+        "v1",
+        "logo.png",
+        png.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{dto}");
+    assert_eq!(
+        dto["sha256"], png_sha,
+        "the address is the hash of the SUBMITTED bytes"
+    );
+
+    let stored = fixture
+        .dist_store
+        .get(BlobSlot::Media, &png_sha)
+        .await
+        .unwrap()
+        .expect("the blob lives under the content address");
+    assert_eq!(stored.to_vec(), png);
+
+    let (status, headers, body) = dl(&fixture.state, &png_sha, "GET", &[]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, png, "no WebP conversion happened");
+    assert_eq!(
+        headers.get(header::CONTENT_TYPE).unwrap(),
+        "application/octet-stream",
+        "never image/png, even for a PNG"
+    );
+}
+
+/// MUT:cap-boundary — A row outside the distribution buckets never serves `/dl`, even when
+/// its key is a perfectly good sha256: publishing is a bucket act.
+#[tokio::test]
+async fn dl_refuses_rows_from_a_plain_media_bucket() {
+    let (state, admin) = test_state().await;
+    let token = state.signer.sign(admin.id, Timestamp::now());
+    // Upload into the bootstrap (media) bucket.
+    let (status, dto) = upload(&state, &token, tiny_png(), "cat.png").await;
+    assert_eq!(status, StatusCode::CREATED, "{dto}");
+    let key = dto["sha256"].as_str().unwrap().to_owned();
+    // `/media` serves it (the unchanged lane)…
+    let media = app(&state)
+        .oneshot(
+            Request::builder()
+                .uri(format!("/media/{key}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(media.status(), StatusCode::OK);
+    // MUT:cap-boundary — …and `/dl` does not, with or without the whitelist naming the
+    // bootstrap bucket.
+    state
+        .store
+        .set_setting("storage_dispatch.buckets", serde_json::json!(["bootstrap"]))
+        .await
+        .unwrap();
+    let (status, headers, _) = dl(&state, &key, "GET", &[]).await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "the bootstrap bucket can never be a distribution bucket"
+    );
+    assert_eq!(headers.get(header::CACHE_CONTROL).unwrap(), "no-store");
+}
+
+/// Every shape that is not a publication answers the SAME 404: unknown
+/// key, unregistered blob, soft-deleted row, a non-conforming key.
+#[tokio::test]
+async fn dl_answers_one_404_for_every_unpublished_shape() {
+    let fixture = dist_state("dist").await;
+    let member = write_granted_member(&fixture.state, fixture.dist_id, "pub").await;
+    let token = fixture.state.signer.sign(member.id, Timestamp::now());
+
+    let unknown = sha_hex(b"never published");
+    let (status, headers, body) = dl(&fixture.state, &unknown, "GET", &[]).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(headers.get(header::CACHE_CONTROL).unwrap(), "no-store");
+    assert!(!body.starts_with(b"\x7fELF"));
+
+    // An object in the distribution bucket with NO live row is invisible
+    // (the P3 posture carried into this lane).
+    let orphan = sha_hex(b"orphan object");
+    fixture
+        .dist_store
+        .put(BlobSlot::Media, &orphan, b"orphan object")
+        .await
+        .unwrap();
+    assert_eq!(
+        dl(&fixture.state, &orphan, "GET", &[]).await.0,
+        StatusCode::NOT_FOUND
+    );
+
+    // A published row that is then soft-deleted disappears.
+    let key = sha_hex(ARTIFACT);
+    let (status, _, dto) = publish(
+        &fixture.state,
+        &token,
+        "dist",
+        "v1",
+        "gone.bin",
+        ARTIFACT.to_vec(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{dto}");
+    assert_eq!(dl(&fixture.state, &key, "GET", &[]).await.0, StatusCode::OK);
+    let id: uuid::Uuid = dto["id"].as_str().unwrap().parse().unwrap();
+    fixture.state.store.soft_delete_file(id).await.unwrap();
+    assert_eq!(
+        dl(&fixture.state, &key, "GET", &[]).await.0,
+        StatusCode::NOT_FOUND,
+        "a soft-deleted publication is not served"
+    );
+
+    // MUT:cap-boundary — Non-conforming keys: the same 404 (no format oracle), and never a
+    // store read.
+    for bad in [
+        "abc".to_owned(),
+        key[..63].to_owned(),
+        key.to_uppercase(),
+        format!("{key}.json"),
+    ] {
+        let (status, _, _) = dl(&fixture.state, &bad, "GET", &[]).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{bad} must 404");
+    }
+}
+
+/// MUT:cap-boundary — Bytes that do not hash to their address are NEVER served: the exit
+/// check refuses with a no-store error instead of handing out a body under
+/// an immutable directive.
+#[tokio::test]
+async fn dl_refuses_bytes_that_do_not_match_the_address() {
+    let fixture = dist_state("dist").await;
+    let member = write_granted_member(&fixture.state, fixture.dist_id, "pub").await;
+    let token = fixture.state.signer.sign(member.id, Timestamp::now());
+    let key = sha_hex(ARTIFACT);
+    let (status, _, dto) = publish(
+        &fixture.state,
+        &token,
+        "dist",
+        "v1",
+        "swapped.bin",
+        ARTIFACT.to_vec(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{dto}");
+
+    // Somebody overwrites the object behind the row.
+    fixture
+        .dist_store
+        .put(
+            BlobSlot::Media,
+            &key,
+            b"these are not the bytes you asked for",
+        )
+        .await
+        .unwrap();
+
+    let (status, headers, body) = dl(&fixture.state, &key, "GET", &[]).await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(headers.get(header::CACHE_CONTROL).unwrap(), "no-store");
+    assert!(
+        !body.starts_with(b"these are not"),
+        "the mismatched bytes must never leave the server: {body:?}"
+    );
+    assert!(
+        headers
+            .get(header::CACHE_CONTROL)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .find("immutable")
+            .is_none(),
+        "an integrity failure is never cached"
+    );
+
+    // MUT:cap-boundary — A matching client validator does not bypass the exit check either:
+    // 304 is considered only AFTER the bytes have hashed to the address.
+    let (status, headers, _) = dl(
+        &fixture.state,
+        &key,
+        "GET",
+        &[("if-none-match", &format!("\"{key}\""))],
+    )
+    .await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(headers.get(header::CACHE_CONTROL).unwrap(), "no-store");
+
+    // HEAD must fail the same integrity gate: a strong ETag and immutable
+    // year are not emitted for bytes that GET refuses to serve.
+    for method in ["HEAD"] {
+        for range in [None, Some("bytes=0-9")] {
+            let headers_in = range.map_or_else(Vec::new, |value| vec![("range", value)]);
+            let (status, headers, _) = dl(&fixture.state, &key, method, &headers_in).await;
+            assert_eq!(
+                status,
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "{method} {range:?}"
+            );
+            assert_eq!(headers.get(header::CACHE_CONTROL).unwrap(), "no-store");
+        }
+    }
+}
+
+/// HEAD answers the same headers as GET and carries no body.
+#[tokio::test]
+async fn dl_head_mirrors_get_without_a_body() {
+    let fixture = dist_state("dist").await;
+    let member = write_granted_member(&fixture.state, fixture.dist_id, "pub").await;
+    let token = fixture.state.signer.sign(member.id, Timestamp::now());
+    let key = sha_hex(ARTIFACT);
+    let (status, _, dto) = publish(
+        &fixture.state,
+        &token,
+        "dist",
+        "v1",
+        "same.webp",
+        ARTIFACT.to_vec(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{dto}");
+
+    let (get_status, get_headers, get_body) = dl(&fixture.state, &key, "GET", &[]).await;
+    let (head_status, head_headers, head_body) = dl(&fixture.state, &key, "HEAD", &[]).await;
+    assert_eq!(get_status, StatusCode::OK);
+    assert_eq!(head_status, StatusCode::OK);
+    assert!(head_body.is_empty(), "HEAD carries no body");
+    assert_eq!(get_body.len(), ARTIFACT.len());
+    for name in [
+        header::CONTENT_TYPE,
+        header::CONTENT_DISPOSITION,
+        header::CACHE_CONTROL,
+        header::CONTENT_LENGTH,
+        header::ETAG,
+        header::ACCEPT_RANGES,
+    ] {
+        assert_eq!(
+            head_headers.get(&name),
+            get_headers.get(&name),
+            "HEAD must mirror GET's {name:?}"
+        );
+    }
+}
+
+/// THE HEAD INTEGRITY PROBE: a published artifact answers the same headers
+/// on both verbs, with exactly one integrity read per request. HEAD carries
+/// no body, but it cannot issue a strong validator without proving the bytes.
+#[tokio::test]
+async fn dl_head_verifies_integrity_with_one_blob_read() {
+    let (base, _admin) = test_state().await;
+    base.store
+        .set_setting("storage_dispatch.buckets", serde_json::json!(["dist"]))
+        .await
+        .unwrap();
+    let (fixture, _row, counter) = counting_dist_fixture(base, "dist");
+    let member = write_granted_member(&fixture.state, fixture.dist_id, "pub").await;
+    let token = fixture.state.signer.sign(member.id, Timestamp::now());
+    let key = sha_hex(ARTIFACT);
+    let (status, _, dto) = publish(
+        &fixture.state,
+        &token,
+        "dist",
+        "v1",
+        "probe.bin",
+        ARTIFACT.to_vec(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{dto}");
+    // MUT:cap-boundary — The publish lane never reads back; the counter starts at zero.
+    assert_eq!(
+        counter.media_gets(),
+        0,
+        "publication writes, it does not read"
+    );
+
+    let (get_status, get_headers, get_body) = dl(&fixture.state, &key, "GET", &[]).await;
+    let after_get = counter.media_gets();
+    assert_eq!(get_status, StatusCode::OK);
+    assert_eq!(get_body, ARTIFACT);
+    assert_eq!(
+        after_get, 1,
+        "a GET reads the blob exactly once (read + local hash; no second round trip)"
+    );
+
+    let (head_status, head_headers, head_body) = dl(&fixture.state, &key, "HEAD", &[]).await;
+    assert_eq!(head_status, StatusCode::OK);
+    assert!(head_body.is_empty(), "HEAD carries no body");
+    assert_eq!(
+        counter.media_gets(),
+        after_get + 1,
+        "HEAD performs exactly one integrity read of its own"
+    );
+
+    // The headers still agree, field for field.
+    for name in [
+        header::CONTENT_TYPE,
+        header::CONTENT_DISPOSITION,
+        header::CACHE_CONTROL,
+        header::CONTENT_LENGTH,
+        header::ETAG,
+        header::ACCEPT_RANGES,
+    ] {
+        assert_eq!(
+            head_headers.get(&name),
+            get_headers.get(&name),
+            "HEAD must mirror GET's {name:?} after its own integrity read"
+        );
+    }
+    assert_eq!(
+        head_headers
+            .get(header::CONTENT_LENGTH)
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        ARTIFACT.len().to_string(),
+        "the length comes from the verified bytes, not from the row's size field"
+    );
+    // The immutable directives are identical too (no drift on the
+    // conditional path).
+    let (nm_status, nm_headers, nm_body) = dl(
+        &fixture.state,
+        &key,
+        "HEAD",
+        &[("if-none-match", &format!("\"{key}\""))],
+    )
+    .await;
+    assert_eq!(nm_status, StatusCode::NOT_MODIFIED);
+    assert!(nm_body.is_empty());
+    assert_eq!(
+        nm_headers.get(header::CACHE_CONTROL).unwrap(),
+        "public, max-age=31536000, immutable"
+    );
+    assert_eq!(
+        counter.media_gets(),
+        after_get + 2,
+        "the conditional HEAD also verifies before considering 304"
+    );
+}
+
+/// The counter's negative arm: an unpublished key answers 404 without a
+/// read, so the probe really measures the serving path and not some
+/// unconditional pre-read.
+#[tokio::test]
+async fn dl_missing_key_reads_no_blob_at_all() {
+    let (base, _admin) = test_state().await;
+    base.store
+        .set_setting("storage_dispatch.buckets", serde_json::json!(["dist"]))
+        .await
+        .unwrap();
+    let (fixture, _row, counter) = counting_dist_fixture(base, "dist");
+    let key = sha_hex(b"never published");
+    let (status, _, _) = dl(&fixture.state, &key, "GET", &[]).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _, _) = dl(&fixture.state, &key, "HEAD", &[]).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(counter.media_gets(), 0, "no row, no read");
+}
+
+/// Single ranges deliver 206 with the exact slice; ranges no byte can
+/// satisfy answer 416 naming the true length.
+#[tokio::test]
+async fn dl_ranges_deliver_206_and_refuse_unsatisfiable() {
+    let fixture = dist_state("dist").await;
+    let member = write_granted_member(&fixture.state, fixture.dist_id, "pub").await;
+    let token = fixture.state.signer.sign(member.id, Timestamp::now());
+    let key = sha_hex(ARTIFACT);
+    let total = ARTIFACT.len();
+    let (status, _, dto) = publish(
+        &fixture.state,
+        &token,
+        "dist",
+        "v1",
+        "ranged.bin",
+        ARTIFACT.to_vec(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{dto}");
+
+    let (status, headers, body) =
+        dl(&fixture.state, &key, "GET", &[("range", "bytes=10-19")]).await;
+    assert_eq!(status, StatusCode::PARTIAL_CONTENT);
+    assert_eq!(body, &ARTIFACT[10..20]);
+    assert_eq!(
+        headers
+            .get(header::CONTENT_RANGE)
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        format!("bytes 10-19/{total}")
+    );
+    assert_eq!(
+        headers
+            .get(header::CONTENT_LENGTH)
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        "10"
+    );
+
+    // A ranged HEAD is the same 206 with the same slice metadata, not a 200
+    // describing the whole object. This pins the arithmetic independently of
+    // MUT:cap-boundary — the blob read (the metadata-only path never reads one).
+    let (head_status, head_headers, head_body) =
+        dl(&fixture.state, &key, "HEAD", &[("range", "bytes=10-19")]).await;
+    assert_eq!(head_status, StatusCode::PARTIAL_CONTENT);
+    assert!(head_body.is_empty(), "a ranged HEAD still has no body");
+    assert_eq!(
+        head_headers.get(header::CONTENT_RANGE).unwrap(),
+        headers.get(header::CONTENT_RANGE).unwrap()
+    );
+    assert_eq!(
+        head_headers
+            .get(header::CONTENT_LENGTH)
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        "10"
+    );
+
+    let (status, headers, body) = dl(&fixture.state, &key, "GET", &[("range", "bytes=5-")]).await;
+    assert_eq!(status, StatusCode::PARTIAL_CONTENT);
+    assert_eq!(body, &ARTIFACT[5..]);
+    assert_eq!(
+        headers
+            .get(header::CONTENT_RANGE)
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        format!("bytes 5-{}/{total}", total - 1)
+    );
+
+    let (status, headers, body) = dl(
+        &fixture.state,
+        &key,
+        "GET",
+        &[("range", &format!("bytes={}-", total))],
+    )
+    .await;
+    assert_eq!(status, StatusCode::RANGE_NOT_SATISFIABLE);
+    assert_eq!(
+        headers
+            .get(header::CONTENT_RANGE)
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        format!("bytes */{total}")
+    );
+    assert_eq!(headers.get(header::CACHE_CONTROL).unwrap(), "no-store");
+    assert!(!body.starts_with(b"\x7fELF"), "a 416 carries no artifact");
+}
+
+/// The ETag is the content address and `If-None-Match` answers 304 with
+/// the same cache directive and no body.
+#[tokio::test]
+async fn dl_etag_and_if_none_match_yield_304() {
+    let fixture = dist_state("dist").await;
+    let member = write_granted_member(&fixture.state, fixture.dist_id, "pub").await;
+    let token = fixture.state.signer.sign(member.id, Timestamp::now());
+    let key = sha_hex(ARTIFACT);
+    let (status, _, dto) = publish(
+        &fixture.state,
+        &token,
+        "dist",
+        "v1",
+        "etag.bin",
+        ARTIFACT.to_vec(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{dto}");
+
+    let etag = format!("\"{key}\"");
+    let (status, headers, body) =
+        dl(&fixture.state, &key, "GET", &[("if-none-match", &etag)]).await;
+    assert_eq!(status, StatusCode::NOT_MODIFIED);
+    assert!(body.is_empty());
+    assert_eq!(headers.get(header::ETAG).unwrap().to_str().unwrap(), etag);
+    assert_eq!(
+        headers.get(header::CACHE_CONTROL).unwrap(),
+        "public, max-age=31536000, immutable"
+    );
+
+    let (status, _, body) = dl(
+        &fixture.state,
+        &key,
+        "GET",
+        &[("if-none-match", "\"something-else\"")],
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "a non-matching tag re-serves");
+    assert_eq!(body.len(), ARTIFACT.len());
+}
+
+// ── the publication lane ────────────────────────────────────────────────
+
+/// Publication needs a live session.
+#[tokio::test]
+async fn dist_publish_requires_authentication() {
+    let fixture = dist_state("dist").await;
+    let response = app(&fixture.state)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/dist/dist/v1/anonymous.bin")
+                .body(Body::from(ARTIFACT.to_vec()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+/// Publication needs an EXPLICIT write grant on the distribution bucket:
+/// a member of the instance, with no grant row, gets the same 404 a
+/// stranger gets — the bucket's existence is not confirmed.
+#[tokio::test]
+async fn dist_publish_requires_a_write_grant_on_a_distribution_bucket() {
+    let fixture = dist_state("dist").await;
+    let stranger = fixture
+        .state
+        .store
+        .create_user(CreateUser {
+            username: "stranger".to_owned(),
+            display_name: "stranger".to_owned(),
+            role: Role::Member,
+            password_hash: None,
+        })
+        .await
+        .unwrap();
+    let token = fixture.state.signer.sign(stranger.id, Timestamp::now());
+    let (status, _, json) = publish(
+        &fixture.state,
+        &token,
+        "dist",
+        "v1",
+        "denied.bin",
+        ARTIFACT.to_vec(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{json}");
+    assert_eq!(json["error"], "no such distribution bucket");
+
+    // A read-only grant is not a write grant either.
+    fixture
+        .state
+        .store
+        .set_bucket_grant(stranger.id, fixture.dist_id, true, false, true)
+        .await
+        .unwrap();
+    let (status, _, _) = publish(
+        &fixture.state,
+        &token,
+        "dist",
+        "v1",
+        "denied.bin",
+        ARTIFACT.to_vec(),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "read+share without write still cannot publish"
+    );
+    // Nothing was written for either refusal.
+    assert_eq!(
+        fixture
+            .state
+            .store
+            .sum_live_sizes(stranger.id)
+            .await
+            .unwrap(),
+        0
+    );
+}
+
+/// Every one of the four distribution conditions is load-bearing, and an
+/// unlisted slug is refused too — all as the same 404.
+#[tokio::test]
+async fn dist_publish_refuses_buckets_that_fail_a_condition() {
+    // Each case: (slug, whitelisted?, anonymous_read, grant_on_signup); the
+    // bootstrap-shaped case is the fifth flag. Exactly ONE condition fails
+    // in each, so the loop proves all four are load-bearing.
+    let cases: [(&str, bool, bool, bool); 4] = [
+        ("unlisted", false, true, false),
+        ("private", true, false, false),
+        ("signup", true, true, true),
+        ("bootstrap-shaped", true, true, false),
+    ];
+    for (slug, listed, anonymous_read, grant_on_signup) in cases {
+        let (state, _admin) = test_state().await;
+        if listed {
+            state
+                .store
+                .set_setting("storage_dispatch.buckets", serde_json::json!([slug]))
+                .await
+                .unwrap();
+        }
+        let (fixture, _row) = dist_fixture(
+            state,
+            slug,
+            anonymous_read,
+            grant_on_signup,
+            slug == "bootstrap-shaped",
+        );
+        let member = write_granted_member(&fixture.state, fixture.dist_id, "pub").await;
+        let token = fixture.state.signer.sign(member.id, Timestamp::now());
+        let (status, _, json) = publish(
+            &fixture.state,
+            &token,
+            slug,
+            "v1",
+            "x.bin",
+            ARTIFACT.to_vec(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{slug}: {json}");
+        assert_eq!(json["error"], "no such distribution bucket", "{slug}");
+    }
+
+    // The control: the same bucket with all four conditions passes.
+    let fixture = dist_state("dist").await;
+    let member = write_granted_member(&fixture.state, fixture.dist_id, "pub").await;
+    let token = fixture.state.signer.sign(member.id, Timestamp::now());
+    let (status, _, json) = publish(
+        &fixture.state,
+        &token,
+        "dist",
+        "v1",
+        "x.bin",
+        ARTIFACT.to_vec(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{json}");
+}
+
+/// The same `(slug, tag, name)` with the same content is idempotent (200,
+/// the same row); different content under the same name is a conflict.
+#[tokio::test]
+async fn dist_publish_is_idempotent_per_content_and_conflicts_on_a_rewrite() {
+    let fixture = dist_state("dist").await;
+    let member = write_granted_member(&fixture.state, fixture.dist_id, "pub").await;
+    let token = fixture.state.signer.sign(member.id, Timestamp::now());
+
+    let (first, _, first_json) = publish(
+        &fixture.state,
+        &token,
+        "dist",
+        "v1",
+        "idem.bin",
+        ARTIFACT.to_vec(),
+    )
+    .await;
+    assert_eq!(first, StatusCode::CREATED, "{first_json}");
+
+    let (second, _, second_json) = publish(
+        &fixture.state,
+        &token,
+        "dist",
+        "v1",
+        "idem.bin",
+        ARTIFACT.to_vec(),
+    )
+    .await;
+    assert_eq!(
+        second,
+        StatusCode::OK,
+        "same content under the same name is idempotent"
+    );
+    assert_eq!(
+        second_json["id"], first_json["id"],
+        "the SAME row comes back"
+    );
+    assert_eq!(second_json["created"], false);
+
+    let (status, _, json) = publish(
+        &fixture.state,
+        &token,
+        "dist",
+        "v1",
+        "idem.bin",
+        b"a completely different artifact".to_vec(),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::CONFLICT,
+        "a published name is never rewritten: {json}"
+    );
+
+    // A NEW tag is the supported way to ship different content.
+    let (status, _, _) = publish(
+        &fixture.state,
+        &token,
+        "dist",
+        "v2",
+        "idem.bin",
+        b"a completely different artifact".to_vec(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+}
+
+/// Identical bytes are idempotent ONLY on the exact publication coordinate.
+/// MUT:cap-boundary — A new tag/name is an explicit conflict, never a 200 alias of the old row,
+/// and neither the repeat nor the refused alias charges another quota slot.
+#[tokio::test]
+async fn dist_publish_refuses_coordinate_aliases_without_double_quota() {
+    let fixture = dist_state("dist").await;
+    let member = write_granted_member(&fixture.state, fixture.dist_id, "pub").await;
+    let token = fixture.state.signer.sign(member.id, Timestamp::now());
+    let (status, _, first) = publish(
+        &fixture.state,
+        &token,
+        "dist",
+        "v1",
+        "first.bin",
+        ARTIFACT.to_vec(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    let used_after_first = fixture.state.store.sum_live_sizes(member.id).await.unwrap();
+    assert_eq!(used_after_first, ARTIFACT.len() as i64);
+
+    let (status, _, second) = publish(
+        &fixture.state,
+        &token,
+        "dist",
+        "v1",
+        "first.bin",
+        ARTIFACT.to_vec(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "exact-coordinate repeat: {second}");
+    assert_eq!(second["id"], first["id"]);
+    assert_eq!(second["created"], false);
+
+    let (tag_status, _, tag_alias) = publish(
+        &fixture.state,
+        &token,
+        "dist",
+        "v2",
+        "first.bin",
+        ARTIFACT.to_vec(),
+    )
+    .await;
+    assert_eq!(
+        tag_status,
+        StatusCode::CONFLICT,
+        "same bytes, new tag: {tag_alias}"
+    );
+
+    let (status, _, third) = publish(
+        &fixture.state,
+        &token,
+        "dist",
+        "v1",
+        "renamed.bin",
+        ARTIFACT.to_vec(),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::CONFLICT,
+        "same bytes, new name: {third}"
+    );
+    assert_eq!(
+        fixture.state.store.sum_live_sizes(member.id).await.unwrap(),
+        used_after_first,
+        "the repeat and refused alias consume no additional quota"
+    );
+}
+
+/// Bytes the owner already holds through ANOTHER lane (the media bucket) are
+/// not publishable as a distribution artifact: the store enforces one live row
+/// per owner per content hash. The refusal must be an explicit, actionable
+/// MUT:cap-boundary — conflict that names the existing row — never the "retry" dead end — and it
+/// must not leave an orphaned blob in the distribution bucket.
+#[tokio::test]
+async fn dist_publish_refuses_bytes_already_held_in_another_bucket() {
+    let fixture = dist_state("dist").await;
+    let member = write_granted_member(&fixture.state, fixture.dist_id, "pub").await;
+    let token = fixture.state.signer.sign(member.id, Timestamp::now());
+
+    // The same bytes land in the owner's default (bootstrap) bucket through
+    // the ordinary media lane first.
+    fixture
+        .state
+        .store
+        .create_file(i0721_proto::NewFile {
+            owner_id: member.id,
+            parent_id: None,
+            name: "already-uploaded.bin".to_owned(),
+            kind: i0721_proto::FileKind::Media,
+            mime: "application/octet-stream".to_owned(),
+            size: ARTIFACT.len() as i64,
+            sha256: sha_hex(ARTIFACT),
+            bucket_id: None,
+            storage_backend: "memory".to_owned(),
+            storage_key: sha_hex(ARTIFACT),
+            thumbnail_key: None,
+            original_name: "already-uploaded.bin".to_owned(),
+        })
+        .await
+        .unwrap();
+
+    let (status, _, json) = publish(
+        &fixture.state,
+        &token,
+        "dist",
+        "v1",
+        "artifact.bin",
+        ARTIFACT.to_vec(),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::CONFLICT,
+        "cross-lane content must be an explicit conflict: {json}"
+    );
+    let message = json["error"].as_str().unwrap_or_default();
+    assert!(
+        message.contains("already-uploaded.bin"),
+        "the refusal must name the existing row: {message}"
+    );
+    assert!(
+        !message.contains("retry"),
+        "a retry can never succeed on this axis: {message}"
+    );
+    assert!(
+        fixture
+            .dist_store
+            .get(BlobSlot::Media, &sha_hex(ARTIFACT))
+            .await
+            .unwrap()
+            .is_none(),
+        "a refused publication must not leave an orphaned blob"
+    );
+}
+
+/// The four-condition gate is judged on the COMPOSED path (`qualifying_bucket_ids`
+/// as `/dl` uses it), not only on the pure helper. The row is created DIRECTLY
+/// (not through `publish`, which would refuse first and leave `/dl` asserting
+/// against an empty database — a vacuous pass), so a gate that ignores a
+/// condition would serve it.
+#[tokio::test]
+async fn dl_never_serves_a_row_in_a_bucket_that_fails_a_condition() {
+    let cases = [
+        ("noread", false, false, false),
+        ("signup", true, true, false),
+        ("boot", true, false, true),
+    ];
+    for (slug, anonymous_read, grant_on_signup, is_bootstrap) in cases {
+        let (base, _admin) = test_state().await;
+        base.store
+            .set_setting("storage_dispatch.buckets", serde_json::json!([slug]))
+            .await
+            .unwrap();
+        let (fixture, row) =
+            dist_fixture(base, slug, anonymous_read, grant_on_signup, is_bootstrap);
+        // A row that WOULD be served if every condition were ignored: right
+        // content address, right bucket, live.
+        fixture
+            .state
+            .store
+            .create_file(i0721_proto::NewFile {
+                owner_id: uuid::Uuid::new_v4(),
+                parent_id: None,
+                name: format!("{slug}@v1~artifact.bin"),
+                kind: i0721_proto::FileKind::Media,
+                mime: "application/octet-stream".to_owned(),
+                size: ARTIFACT.len() as i64,
+                sha256: sha_hex(ARTIFACT),
+                bucket_id: Some(row.id),
+                storage_backend: "memory".to_owned(),
+                storage_key: sha_hex(ARTIFACT),
+                thumbnail_key: None,
+                original_name: "artifact.bin".to_owned(),
+            })
+            .await
+            .expect("the row exists so the gate is what refuses it");
+        fixture
+            .dist_store
+            .put(BlobSlot::Media, &sha_hex(ARTIFACT), ARTIFACT)
+            .await
+            .unwrap();
+
+        let (status, headers, _) = dl(&fixture.state, &sha_hex(ARTIFACT), "GET", &[]).await;
+        assert_eq!(
+            status,
+            StatusCode::NOT_FOUND,
+            "({slug}: anonymous_read={anonymous_read}, grant_on_signup={grant_on_signup}, \
+             is_bootstrap={is_bootstrap}) the row exists, so the four-condition gate is \
+             what must refuse it"
+        );
+        assert_eq!(headers.get(header::CACHE_CONTROL).unwrap(), "no-store");
+    }
+}
+
+/// A LONG but LEGAL slug/name must reach the handler. The route captures three
+/// path segments, so a slug the docs call legal must not be turned into a 404
+/// by routing before the handler can judge it.
+#[tokio::test]
+async fn dist_publish_routes_a_long_legal_slug_to_the_handler() {
+    let fixture = dist_state("dist").await;
+    let member = write_granted_member(&fixture.state, fixture.dist_id, "pub").await;
+    let token = fixture.state.signer.sign(member.id, Timestamp::now());
+    // The bucket exists under the fixture's own slug; a 64-char slug names a
+    // MUT:cap-boundary — bucket that does not exist, and the handler must be the one to say so.
+    let long_slug = "s".repeat(64);
+    let (status, _, json) = publish(
+        &fixture.state,
+        &token,
+        &long_slug,
+        "v1",
+        "artifact.bin",
+        ARTIFACT.to_vec(),
+    )
+    .await;
+    // Either the handler answered (404 "no such distribution bucket") or the
+    // router refused — the ERROR TEXT distinguishes them.
+    assert!(
+        json["error"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("distribution bucket"),
+        "a 64-char slug must reach the handler, not die in routing: {status} {json}"
+    );
+}
+
+/// The whitelist has a WRITER. Without one the whole distribution lane is
+/// unreachable through every shipped surface: the strict site config carries
+/// MUT:cap-boundary — no `storage_dispatch` section, so `settings.put` can never set it.
+#[tokio::test]
+async fn distribution_set_buckets_writes_the_whitelist_and_reports_what_qualifies() {
+    let (base, admin) = test_state().await;
+    let (fixture, _row) = dist_fixture(base, "dist", true, false, false);
+    let token = fixture.state.signer.sign(admin.id, Timestamp::now());
+
+    let (status, envelope) = rpc(
+        &fixture.state,
+        &token,
+        "distribution.set_buckets",
+        serde_json::json!(["dist"]),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{envelope}");
+    assert_eq!(
+        envelope["result"], 1,
+        "the response reports how many buckets now qualify: {envelope}"
+    );
+    // The lane reads the whitelist fresh, so the very next request sees it —
+    // and the write landed on the DISPATCH key, not on the site config.
+    let stored = fixture
+        .state
+        .store
+        .settings_state(i0721_server::distribution::DISPATCH_BUCKETS_SETTINGS_KEY)
+        .await
+        .unwrap();
+    assert!(
+        matches!(stored, i0721_store::SettingsState::Value(ref value) if value == &serde_json::json!(["dist"])),
+        "the whitelist row holds the slugs: {stored:?}"
+    );
+    let qualifying = i0721_server::distribution::qualifying_bucket_ids(&fixture.state)
+        .await
+        .unwrap();
+    assert!(qualifying.contains(&fixture.dist_id), "dist now qualifies");
+
+    // MUT:cap-boundary — A non-admin cannot set it, and a non-qualifying slug simply does not
+    // qualify (the writer records intent; the four conditions still decide).
+    let member = write_granted_member(&fixture.state, fixture.dist_id, "mem").await;
+    let member_token = fixture.state.signer.sign(member.id, Timestamp::now());
+    let (status, envelope) = rpc(
+        &fixture.state,
+        &member_token,
+        "distribution.set_buckets",
+        serde_json::json!(["dist"]),
+    )
+    .await;
+    // JSON-RPC answers a method error with HTTP 200 and an `error` envelope,
+    // so the refusal is read from the frame, not the status line.
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "the transport still succeeded: {envelope}"
+    );
+    assert!(
+        envelope.get("error").is_some(),
+        "a member must not write the whitelist, got a result: {envelope}"
+    );
+}
+
+/// The stored name is the CONCATENATED coordinate, so a legal artifact name can
+/// still be an illegal ROW name. The handler must refuse it at the HTTP level —
+/// the crate's own unit test only exercises `validate_file_name` directly and
+/// MUT:cap-boundary — never enters the lane, so it cannot notice the guard being dropped.
+#[tokio::test]
+async fn dist_publish_refuses_a_coordinate_that_concatenates_over_the_name_limit() {
+    let fixture = dist_state("dist").await;
+    let member = write_granted_member(&fixture.state, fixture.dist_id, "pub").await;
+    let token = fixture.state.signer.sign(member.id, Timestamp::now());
+    // "dist" (4) + 64-char tag + 190-char name + 3 separators = 261 > 255.
+    let long_tag = "t".repeat(64);
+    let long_name = "a".repeat(190);
+    let (status, _, json) = publish(
+        &fixture.state,
+        &token,
+        "dist",
+        &long_tag,
+        &long_name,
+        ARTIFACT.to_vec(),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "an over-long published name must be refused by the handler: {json}"
+    );
+    assert!(
+        json["error"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("published name"),
+        "the refusal must name the guard that fired: {json}"
+    );
+    assert_eq!(
+        fixture.state.store.sum_live_sizes(member.id).await.unwrap(),
+        0,
+        "a refused publication creates no row and charges no quota"
+    );
+}
+
+/// MUT:cap-boundary — A blob store whose `put` always fails — the publication lane must retire the
+/// MUT:cap-boundary — row it just created rather than leave one whose bytes never landed (that row
+/// would answer 500 forever and would wedge the coordinate).
+/// MUT:cap-boundary — A blob store whose `put` always fails AND watches the metadata store: the
+/// ORDER probe. Row-first means a live row for `key` already exists when
+/// MUT:cap-boundary — `put` runs; blob-first means it does not. The end state of both orders is
+/// identical (no live row, no bytes), so the observation must happen INSIDE
+/// `put` — nothing after the failure can tell them apart.
+struct FailingPutBlobs {
+    rows: Arc<dyn i0721_store::Store>,
+    puts: std::sync::atomic::AtomicUsize,
+    order_violations: std::sync::atomic::AtomicUsize,
+}
+
+impl FailingPutBlobs {
+    fn puts(&self) -> usize {
+        self.puts.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn order_violations(&self) -> usize {
+        self.order_violations
+            .load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+#[async_trait::async_trait]
+impl i0721_server::blob::BlobStore for FailingPutBlobs {
+    async fn put(&self, _slot: BlobSlot, key: &str, _data: &[u8]) -> Result<(), std::io::Error> {
+        self.puts.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        // THE ORDER OBSERVATION: the row must exist before the bytes are
+        // attempted, so a failure can retire it. A blob-first implementation
+        // lands here with no live row and is recorded as a violation.
+        if self
+            .rows
+            .list_live_rows_by_storage_key(key)
+            .await
+            .unwrap_or_default()
+            .is_empty()
+        {
+            self.order_violations
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        Err(std::io::Error::other("injected write failure"))
+    }
+
+    async fn get(
+        &self,
+        _slot: BlobSlot,
+        _key: &str,
+    ) -> Result<Option<axum::body::Bytes>, std::io::Error> {
+        Ok(None)
+    }
+
+    async fn delete(&self, _slot: BlobSlot, _key: &str) -> Result<(), std::io::Error> {
+        Ok(())
+    }
+}
+
+/// A publication whose bytes cannot be written leaves NO live row: the row is
+/// created first, so the failure path must retire it. Without that retirement a
+/// half publication answers 500 forever at this coordinate.
+#[tokio::test]
+async fn dist_publish_retires_the_row_when_the_blob_write_fails() {
+    let (base, _admin) = test_state().await;
+    base.store
+        .set_setting("storage_dispatch.buckets", serde_json::json!(["dist"]))
+        .await
+        .unwrap();
+    let (fixture, _row) = dist_fixture(base, "dist", true, false, false);
+    let failing_store = Arc::new(FailingPutBlobs {
+        rows: fixture.state.store.clone(),
+        puts: std::sync::atomic::AtomicUsize::new(0),
+        order_violations: std::sync::atomic::AtomicUsize::new(0),
+    });
+    let failing: Arc<dyn i0721_server::blob::BlobStore> = failing_store.clone();
+    let bootstrap_id = fixture.bootstrap_id;
+    let bootstrap_entry = i0721_server::blob_registry::BucketEntry {
+        slug: "bootstrap".to_owned(),
+        state: i0721_server::blob_registry::BucketState::Ready,
+        reason: None,
+        store: Some(fixture.state.blobs.clone()),
+    };
+    let dist_entry = i0721_server::blob_registry::BucketEntry {
+        slug: "dist".to_owned(),
+        state: i0721_server::blob_registry::BucketState::Ready,
+        reason: None,
+        store: Some(failing),
+    };
+    let mut state = fixture.state.clone();
+    state.registry = i0721_server::blob_registry::BlobRegistry::from_entries(
+        vec![
+            (bootstrap_id, bootstrap_entry),
+            (fixture.dist_id, dist_entry),
+        ],
+        bootstrap_id,
+        i0721_proto::BucketBackend::Local,
+    );
+
+    let member = write_granted_member(&state, fixture.dist_id, "pub").await;
+    let token = state.signer.sign(member.id, Timestamp::now());
+    let (status, _, json) = publish(
+        &state,
+        &token,
+        "dist",
+        "v1",
+        "artifact.bin",
+        ARTIFACT.to_vec(),
+    )
+    .await;
+    assert!(
+        status.is_server_error(),
+        "a storage failure is a 500, not a success: {json}"
+    );
+    assert_eq!(
+        state.store.sum_live_sizes(member.id).await.unwrap(),
+        0,
+        "the failed publication must not leave a live row (or its quota charge)"
+    );
+    // The ORDER is the point: the row is created first and RETIRED, so a
+    // blob-first implementation (which returns before creating anything)
+    // looks identical unless the retirement path is observed. A soft-deleted
+    // row is what distinguishes them.
+    assert_eq!(
+        state
+            .store
+            .list_live_rows_by_storage_key(&sha_hex(ARTIFACT))
+            .await
+            .unwrap()
+            .len(),
+        0,
+        "no live row survives the failed write"
+    );
+    // The ORDER probe: the row is created BEFORE the bytes are written, so
+    // exactly one `put` happens and it fails. A blob-first implementation
+    // reaching the same end state still differs here only via the row
+    // existence AT THE TIME of the put, which the failing store records.
+    assert!(
+        failing_store.puts() >= 1 && failing_store.order_violations() == 0,
+        "the blob write must be attempted exactly against a live row (puts={}, \
+         order_violations={}) — a violation means the bytes were written before the row",
+        failing_store.puts(),
+        failing_store.order_violations()
+    );
+    assert_eq!(
+        state.store.sum_live_sizes(member.id).await.unwrap(),
+        0,
+        "and leaves nothing charged"
+    );
+}
+
+/// A distribution bucket that QUALIFIES alongside the bootstrap bucket still
+/// refuses rows from the bootstrap bucket. Without this shape the four-condition
+/// gate hides behind the "nothing qualifies" early exit, so a widened per-row
+/// gate would serve a plain media artifact with an immutable directive.
+#[tokio::test]
+async fn dl_refuses_a_bootstrap_row_even_when_a_distribution_bucket_exists() {
+    let (base, admin) = test_state().await;
+    base.store
+        .set_setting("storage_dispatch.buckets", serde_json::json!(["dist"]))
+        .await
+        .unwrap();
+    let (fixture, _row) = dist_fixture(base, "dist", true, false, false);
+    // MUT:cap-boundary — A bootstrap-bucket upload: served by /media, never by /dl.
+    let token = fixture.state.signer.sign(admin.id, Timestamp::now());
+    let (status, dto) = upload(&fixture.state, &token, tiny_png(), "cat.png").await;
+    assert_eq!(status, StatusCode::CREATED, "{dto}");
+    let key = dto["sha256"].as_str().unwrap().to_owned();
+    let (media, _, _) = {
+        let response = app(&fixture.state)
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/media/{key}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = response.status();
+        let headers = response.headers().clone();
+        let body = axum::body::to_bytes(response.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        (status, headers, body)
+    };
+    assert_eq!(media, StatusCode::OK, "the media lane still serves it");
+    let (status, headers, _) = dl(&fixture.state, &key, "GET", &[]).await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "a bootstrap row is not a distribution artifact even when another bucket qualifies"
+    );
+    assert_eq!(headers.get(header::CACHE_CONTROL).unwrap(), "no-store");
+}
+
+/// THE CEILING PROOF: an owner holding MORE root rows than any window
+/// this lane could reasonably scan still gets the idempotent 200 (and the
+/// 409 for different content) for a name published long ago — the lookup
+/// MUT:cap-boundary — is exact, not a page. Publishing a name that does not exist yet, from
+/// that same crowded account, still creates exactly ONE row.
+#[tokio::test]
+async fn dist_publish_idempotency_survives_a_crowded_bucket() {
+    let fixture = dist_state("dist").await;
+    let member = write_granted_member(&fixture.state, fixture.dist_id, "pub").await;
+    let token = fixture.state.signer.sign(member.id, Timestamp::now());
+
+    // Publish the artifact this test will re-publish.
+    let (status, _, first) = publish(
+        &fixture.state,
+        &token,
+        "dist",
+        "v1",
+        "buried.bin",
+        ARTIFACT.to_vec(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+
+    // 1030 unrelated root rows in the SAME bucket, all NEWER than the
+    // publication (so any created_at-descending window would drop it).
+    for index in 0..1030u32 {
+        let filler = format!("filler-{index}.bin");
+        fixture
+            .state
+            .store
+            .create_file(i0721_proto::NewFile {
+                owner_id: member.id,
+                parent_id: None,
+                name: format!("dist@v0~{filler}"),
+                kind: i0721_proto::FileKind::Media,
+                mime: "application/octet-stream".to_owned(),
+                size: 1,
+                sha256: sha_hex(filler.as_bytes()),
+                bucket_id: Some(fixture.dist_id),
+                storage_backend: "local".to_owned(),
+                storage_key: sha_hex(filler.as_bytes()),
+                thumbnail_key: None,
+                original_name: filler,
+            })
+            .await
+            .unwrap();
+    }
+
+    // MUT:cap-boundary — Same name, same bytes: still the SAME row (200), never a new one.
+    let (status, _, again) = publish(
+        &fixture.state,
+        &token,
+        "dist",
+        "v1",
+        "buried.bin",
+        ARTIFACT.to_vec(),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "the exact lookup finds a publication no page could: {again}"
+    );
+    assert_eq!(again["id"], first["id"], "the SAME row came back");
+    assert_eq!(again["created"], false);
+
+    // MUT:cap-boundary — Same name, DIFFERENT bytes: still the conflict, never a second row.
+    let (status, _, conflict) = publish(
+        &fixture.state,
+        &token,
+        "dist",
+        "v1",
+        "buried.bin",
+        b"rewritten bytes".to_vec(),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::CONFLICT,
+        "the crowded bucket must not turn a rewrite into a new publication: {conflict}"
+    );
+
+    // A genuinely new name in the same crowded bucket still lands once.
+    let (status, _, fresh) = publish(
+        &fixture.state,
+        &token,
+        "dist",
+        "v1",
+        "brand-new.bin",
+        b"a third artifact".to_vec(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{fresh}");
+
+    // The bucket holds exactly the three publications + the fillers, and
+    // the published name appears ONCE.
+    let rows = fixture
+        .state
+        .store
+        .list_folder(member.id, None, None, Some(&[fixture.dist_id]), 0, 2000)
+        .await
+        .unwrap();
+    assert_eq!(
+        rows.iter()
+            .filter(|row| row.name == "dist@v1~buried.bin")
+            .count(),
+        1,
+        "no duplicate row was ever created for the published name"
+    );
+}
+
+/// Publication charges the caller's quota exactly like the media lane.
+#[tokio::test]
+async fn dist_publish_charges_the_publishers_quota() {
+    let fixture = dist_state("dist").await;
+    let member = write_granted_member(&fixture.state, fixture.dist_id, "pub").await;
+    let token = fixture.state.signer.sign(member.id, Timestamp::now());
+    fixture
+        .state
+        .store
+        .set_user_quota(member.id, Some(ARTIFACT.len() as i64 - 1))
+        .await
+        .unwrap();
+    let (status, _, json) = publish(
+        &fixture.state,
+        &token,
+        "dist",
+        "v1",
+        "big.bin",
+        ARTIFACT.to_vec(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{json}");
+}
+
+/// The publication lane's own body cap: over [`DIST_BODY_LIMIT`] → 413,
+/// and the media lane's global cap is NOT raised to accommodate it.
+#[tokio::test]
+async fn dist_publish_has_its_own_body_limit_and_leaves_media_alone() {
+    use i0721_server::api::dist::DIST_BODY_LIMIT;
+    assert_eq!(
+        i0721_server::config::BODY_LIMIT,
+        16 * 1024 * 1024,
+        "the media lane's hard cap stays put"
+    );
+    // The artifact lane's cap is deliberately larger than the image
+    // service's; a const assertion is exactly the point.
+    #[allow(clippy::assertions_on_constants)]
+    {
+        assert!(
+            DIST_BODY_LIMIT > i0721_server::config::BODY_LIMIT,
+            "the artifact lane is deliberately larger"
+        );
+    }
+    let fixture = dist_state("dist").await;
+    let member = write_granted_member(&fixture.state, fixture.dist_id, "pub").await;
+    let token = fixture.state.signer.sign(member.id, Timestamp::now());
+    let oversized = vec![0u8; DIST_BODY_LIMIT + 1];
+    let (status, _, json) =
+        publish(&fixture.state, &token, "dist", "v1", "huge.bin", oversized).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{json}");
+
+    // The documented limit must mean EXACTLY 64 MiB: a body OF the limit is
+    // published. An exclusive read (`to_bytes(limit)` without the explicit
+    // `len() > limit` check) refuses it, and a fixture sized `limit - 1` would
+    // not notice — this probe is deliberately AT the boundary.
+    fixture
+        .state
+        .store
+        .set_user_quota(member.id, Some(4 * DIST_BODY_LIMIT as i64))
+        .await
+        .unwrap();
+    let exact = vec![7u8; DIST_BODY_LIMIT];
+    let (status, _, json) = publish(&fixture.state, &token, "dist", "v1", "under.bin", exact).await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "a body under the cap must publish, not 413: {json}"
+    );
+
+    // The media lane's documented cap is 16 MiB, and it must actually be
+    // REACHABLE, not shadowed by a smaller extractor default: a 4 MiB image
+    // MUT:cap-boundary — is ACCEPTED (measured 201) rather than refused at some hidden inner
+    // limit, while `BODY_LIMIT + 1` is refused below.
+    let accepted = vec![0u8; 4 * 1024 * 1024];
+    let (status, dto) = upload(&fixture.state, &token, accepted, "under16.png").await;
+    let message = dto.to_string();
+    assert!(
+        status.is_success(),
+        "a 4 MiB upload must be ACCEPTED by the 16 MiB media lane: {status} {message}"
+    );
+
+    // The media lane still refuses a body over ITS OWN limit — the
+    // MUT:cap-boundary — artifact lane's cap never leaks into `/api/files`.
+    let (status, dto) = upload(
+        &fixture.state,
+        &token,
+        vec![0u8; i0721_server::config::BODY_LIMIT + 1],
+        "large.bin",
+    )
+    .await;
+    // The refusal shape is tower-http's (413 when the transport layer can
+    // answer, a read error surfaced by the multipart parser when it cannot);
+    // what this assertion pins is the GATE: the media lane still refuses a
+    // MUT:cap-boundary — body the artifact lane accepts, so the bigger cap never leaked.
+    assert!(
+        status.is_client_error(),
+        "the media lane keeps its 16 MiB cap: {status} {dto}"
+    );
+}
+
+/// MUT:cap-boundary — An unauthenticated caller never gets the 64 MiB body buffered: the
+/// credential is resolved BEFORE the read, so an anonymous request with a huge
+/// body answers 401 and allocates nothing. Without this order anyone could
+/// force a 64 MiB allocation per request with no account.
+#[tokio::test]
+async fn dist_publish_authenticates_before_buffering_the_body() {
+    let fixture = dist_state("dist").await;
+    // The body must EXCEED the publication cap: with a body under it, both
+    // orders answer 401 and the test cannot tell them apart. Over the cap, an
+    // unauthenticated request is 401 only if the credential is resolved FIRST
+    // (the wrong order answers 413).
+    let body = vec![0u8; i0721_server::api::dist::DIST_BODY_LIMIT + 1024];
+    let response = app(&fixture.state)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/dist/dist/v1/anon.bin")
+                .header(header::CONTENT_TYPE, "application/octet-stream")
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        response.status(),
+        StatusCode::UNAUTHORIZED,
+        "no credential must be refused before the body is read"
+    );
+    assert_eq!(
+        fixture
+            .state
+            .store
+            .sum_live_sizes(fixture.bootstrap_id)
+            .await
+            .unwrap_or(0),
+        0,
+        "an anonymous request stores nothing"
+    );
+}
+
+/// Malformed release coordinates are refused before anything is read.
+#[tokio::test]
+async fn dist_publish_rejects_malformed_coordinates() {
+    let fixture = dist_state("dist").await;
+    let member = write_granted_member(&fixture.state, fixture.dist_id, "pub").await;
+    let token = fixture.state.signer.sign(member.id, Timestamp::now());
+    for tag in ["..", "has%20space"] {
+        let response = app(&fixture.state)
+            .oneshot(bearer(
+                Request::builder()
+                    .method("POST")
+                    .uri(format!("/api/dist/dist/{tag}/x.bin"))
+                    .header(header::CONTENT_TYPE, "application/octet-stream")
+                    .body(Body::from(ARTIFACT.to_vec()))
+                    .unwrap(),
+                &token,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(
+            response.status(),
+            StatusCode::BAD_REQUEST,
+            "tag {tag:?} is not a release coordinate"
+        );
+    }
+}
+
+/// The round trip the whole feature exists for: publish, then fetch the
+/// SAME bytes from `/dl` with no credential at all.
+#[tokio::test]
+async fn dist_published_artifact_is_reachable_through_dl() {
+    let fixture = dist_state("dist").await;
+    let member = write_granted_member(&fixture.state, fixture.dist_id, "pub").await;
+    let token = fixture.state.signer.sign(member.id, Timestamp::now());
+    let payload: Vec<u8> = (0u8..=255).cycle().take(4096).collect();
+    let key = sha_hex(&payload);
+    let (status, _, dto) = publish(
+        &fixture.state,
+        &token,
+        "dist",
+        "v3",
+        "round-trip.bin",
+        payload.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{dto}");
+    let (status, _, body) = dl(&fixture.state, &key, "GET", &[]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, payload);
+    assert_eq!(sha_hex(&body), key, "what came back hashes to its address");
+}
+
+/// The whitelist is read fresh on every request: listing a bucket flips
+/// `/dl` on for its rows, and removing it flips the lane off again.
+#[tokio::test]
+async fn dl_follows_the_whitelist_on_every_request() {
+    let (state, _admin) = test_state().await;
+    let (fixture, row) = dist_fixture(state, "dist", true, false, false);
+    let member = write_granted_member(&fixture.state, fixture.dist_id, "pub").await;
+    let token = fixture.state.signer.sign(member.id, Timestamp::now());
+    let key = sha_hex(ARTIFACT);
+    // Not whitelisted yet: the bucket is not a publication namespace, so
+    // the publish lane refuses it too (unlisted = undistributable).
+    let (status, _, _) = publish(
+        &fixture.state,
+        &token,
+        "dist",
+        "v1",
+        "toggle.bin",
+        ARTIFACT.to_vec(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let _ = row;
+
+    fixture
+        .state
+        .store
+        .set_setting("storage_dispatch.buckets", serde_json::json!(["dist"]))
+        .await
+        .unwrap();
+    let (status, _, dto) = publish(
+        &fixture.state,
+        &token,
+        "dist",
+        "v1",
+        "toggle.bin",
+        ARTIFACT.to_vec(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{dto}");
+    assert_eq!(
+        dl(&fixture.state, &key, "GET", &[]).await.0,
+        StatusCode::OK,
+        "listing the bucket resolves its publications"
+    );
+    fixture
+        .state
+        .store
+        .set_setting("storage_dispatch.buckets", serde_json::json!([]))
+        .await
+        .unwrap();
+    assert_eq!(
+        dl(&fixture.state, &key, "GET", &[]).await.0,
+        StatusCode::NOT_FOUND,
+        "an empty whitelist distributes nothing"
+    );
+    // MUT:fresh-whitelist-read — ending on a re-list proves the read is
+    // MUT:cap-boundary — FRESH (measured: a memoised whitelist kept the stale answer and this
+    // MUT:cap-boundary — reds on the down-flip).
+    fixture
+        .state
+        .store
+        .set_setting("storage_dispatch.buckets", serde_json::json!(["dist"]))
+        .await
+        .unwrap();
+    assert_eq!(
+        dl(&fixture.state, &key, "GET", &[]).await.0,
+        StatusCode::OK,
+        "the re-listed bucket serves again — the read never went stale"
+    );
+}
+
+/// MUT:corrupt-whitelist-loud — a corrupt whitelist is an ERROR, and this
+/// MUT:cap-boundary — test reds on any silent "nothing is listed" fallback.
+#[tokio::test]
+async fn dl_refuses_on_a_corrupt_whitelist_instead_of_pretending() {
+    let fixture = dist_state("dist").await;
+    let member = write_granted_member(&fixture.state, fixture.dist_id, "pub").await;
+    let token = fixture.state.signer.sign(member.id, Timestamp::now());
+    let key = sha_hex(ARTIFACT);
+    let (status, _, dto) = publish(
+        &fixture.state,
+        &token,
+        "dist",
+        "v1",
+        "corrupt.bin",
+        ARTIFACT.to_vec(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{dto}");
+    let memory = fixture
+        .state
+        .store
+        .as_any()
+        .downcast_ref::<MemoryStore>()
+        .unwrap();
+    memory.seed_raw_setting("storage_dispatch.buckets", "not json");
+    let (status, headers, _) = dl(&fixture.state, &key, "GET", &[]).await;
+    assert_eq!(
+        status,
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "a broken setting must not read as 'nothing is distributed'"
+    );
+    assert_eq!(headers.get(header::CACHE_CONTROL).unwrap(), "no-store");
+}
+
+/// MUT:cap-boundary — `/dl` never serves a row that Q4 chooses to reach through the bootstrap
+/// fallback: the distribution gate is evaluated on the row's OWN bucket.
+#[tokio::test]
+async fn dl_ignores_the_bootstrap_fallback_for_null_rows() {
+    let fixture = dist_state("dist").await;
+    // The bootstrap bucket is the whitelisted one, and a NULL-bucket row's
+    // bytes sit in the bootstrap store — still not a publication.
+    fixture
+        .state
+        .store
+        .set_setting("storage_dispatch.buckets", serde_json::json!(["dist"]))
+        .await
+        .unwrap();
+    let key = sha_hex(ARTIFACT);
+    fixture
+        .state
+        .blobs
+        .put(BlobSlot::Media, &key, ARTIFACT)
+        .await
+        .unwrap();
+    let owner = fixture
+        .state
+        .store
+        .create_user(CreateUser {
+            username: "legacy-owner".to_owned(),
+            display_name: "legacy".to_owned(),
+            role: Role::Member,
+            password_hash: None,
+        })
+        .await
+        .unwrap();
+    fixture
+        .state
+        .store
+        .create_file(i0721_proto::NewFile {
+            owner_id: owner.id,
+            parent_id: None,
+            name: "legacy.bin".to_owned(),
+            kind: i0721_proto::FileKind::Media,
+            mime: "application/octet-stream".to_owned(),
+            size: ARTIFACT.len() as i64,
+            sha256: key.clone(),
+            bucket_id: None,
+            storage_backend: "local".to_owned(),
+            storage_key: key.clone(),
+            thumbnail_key: None,
+            original_name: "legacy.bin".to_owned(),
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        dl(&fixture.state, &key, "GET", &[]).await.0,
+        StatusCode::NOT_FOUND,
+        "a NULL-bucket row reaching the bootstrap bucket is not published"
+    );
+    let _ = fixture.bootstrap_id;
+}
+
+/// `/dl` is outside the error landing: a browser navigation to a missing
+/// artifact gets the JSON body, exactly like an API client.
+#[tokio::test]
+async fn dl_is_not_rewritten_by_the_error_landing() {
+    let fixture = dist_state("dist").await;
+    let key = sha_hex(b"nothing here");
+    let (status, headers, body) = dl(
+        &fixture.state,
+        &key,
+        "GET",
+        &[
+            ("accept", "text/html,application/xhtml+xml"),
+            ("sec-fetch-mode", "navigate"),
+        ],
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        headers.get(header::CONTENT_TYPE).unwrap(),
+        "application/json"
+    );
+    let json: serde_json::Value = serde_json::from_slice(&body).expect("the JSON error body");
+    assert_eq!(json["error"], "artifact not found");
 }

@@ -76,7 +76,7 @@ pub(crate) fn is_live(share: &i0721_proto::ShareRecord) -> bool {
 }
 
 /// RFC 5987 percent-encode for filename* parameters.
-fn urlencode_rfc5987(value: &str) -> String {
+pub(crate) fn urlencode_rfc5987(value: &str) -> String {
     let mut out = String::with_capacity(value.len() * 3);
     for byte in value.bytes() {
         // attr-char per RFC 5987: ALPHA / DIGIT / !#$&+-.^_`|~

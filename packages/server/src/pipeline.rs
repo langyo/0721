@@ -252,7 +252,10 @@ fn encode_failure(err: impl std::fmt::Display) -> PipelineError {
     PipelineError::Encode(err.to_string())
 }
 
-fn hex_sha256(data: &[u8]) -> String {
+/// The lowercase hex sha256 of `data` — the content address every
+/// content-addressed lane uses.
+#[must_use]
+pub fn hex_sha256(data: &[u8]) -> String {
     let digest = Sha256::digest(data);
     let mut out = String::with_capacity(digest.len() * 2);
     for byte in digest {

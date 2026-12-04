@@ -14,6 +14,8 @@ pub mod blob_selection;
 pub mod bucket_acl;
 pub mod config;
 pub mod deployment;
+pub mod distribution;
+pub mod dl;
 pub mod error;
 pub mod key_scopes;
 pub mod mcp;
