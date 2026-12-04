@@ -13,7 +13,8 @@
  * minus the fork's own module and its test. It is deliberately NOT derived
  * from `origin/master`: that ref is a moving target, and it holds the calls
  * only until this migration lands (measured: 10 view hits at `390722d`, 0 at
- * the merge `c4a2ea1`), so a pin reading it goes green only by accident.
+ * the merge `c4a2ea1`; raw grep counts including this census's own files are
+ * 13 and 2), so a pin reading it goes green only by accident.
  * From then on the TESTS are the authority: a page added or dropped here
  * without a matching source change fails `MUT:table-drift`.
  *

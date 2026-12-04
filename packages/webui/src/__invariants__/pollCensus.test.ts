@@ -65,14 +65,20 @@ const REPO = resolve(WEBUI, "..", "..");
  * The derivation below MUST run on that snapshot. It used to run on
  * `origin/master`, which is a MOVING target: measured on this repo, the same
  * `git grep -l "usePageRefresh(" -- packages/webui/src` returns
- *   - 10 view hits at `390722d` (the state the table was built from), and
- *   - 0 view hits at `c4a2ea1` (#77 merged — the migration itself deleted the
- *     calls, leaving only this census's own table/comment matches).
+ *   - 13 hits at `390722d` (the state the table was built from): the 10 view
+ *     pages plus the fork's own module and two tests, which the derivation
+ *     below filters out by hand; and
+ *   - 2 hits at `c4a2ea1` (#77 merged — the migration itself deleted every
+ *     view call, leaving only this census's own table and test files).
+ * (So "10 → 0" is the VIEW-only count; the raw count is 13 → 2.)
  * So deriving from `origin/master` made the pin fail the moment its own PR
  * landed: the roster compared the table against a tree that no longer had any
  * of those pages. A pin whose reference moves with the merge it guards is not
- * a pin. Pinning a full SHA keeps it reproducible forever (the object is in
- * every clone that has master's history, including the migration commit).
+ * a pin. The abbreviated SHA is resolved against the object database on every
+ * run; it is unambiguous today (exactly one object matches) and lives in every
+ * clone that has master's history. Should it ever become ambiguous, the
+ * derivation below THROWS rather than guessing (fail-closed), so the pin can
+ * only go red for a stated reason, never green by accident.
  */
 const MIGRATION_BASE = "390722d";
 
