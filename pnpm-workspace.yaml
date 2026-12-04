@@ -15,11 +15,16 @@ minimumReleaseAgeExclude:
   # This repo consumes hikari + the plana RPC client (kirino joins with
   # its wave).
   - '@celestia-island/hikari'
-  # Same-day pickup pin (2026-12-04): 0.55.536 published 2026-12-03T16:07Z,
-  # inside the 24h window. The bare name above cannot exempt a lockfile
+  # Same-day pickup pins: the bare name above cannot exempt a lockfile
   # version from the release-age check; only `name@<exact>` can. Prune once
   # the version is older than 7 days (a stale pin is a standing hole in the
   # window, not harmless config).
+  #   0.55.540 — published 2026-12-04, the auth-surface wave (HkAuthHandoff
+  #              `forbidden` terminal state + the RFC 6749 / OIDC +
+  #              family-handoff code table `oauthErrorText`).
+  #   0.55.536 — published 2026-12-03T16:07Z, kept while it is the previous
+  #              step of the same line (remove at the 0.55.540 prune).
+  - '@celestia-island/hikari@0.55.540'
   - '@celestia-island/hikari@0.55.536'
   # The RPC client's own first-party transport dep (release-age would
   # otherwise resolve its previous version after each publish).
