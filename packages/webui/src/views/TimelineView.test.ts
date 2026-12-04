@@ -10,7 +10,7 @@ vi.mock("@/api/files", () => ({
 
 import TimelineView from "./TimelineView";
 import FilesView from "./FilesView";
-import { provideActionBar } from "@/composables/useActionBar";
+import { PAGE_POLL_INTERVAL_MS, provideActionBar } from "@celestia-island/hikari";
 import { createAppI18n } from "@/i18n";
 import type { FileDto } from "@/types";
 
@@ -55,7 +55,14 @@ function withHarness(View: typeof TimelineView | typeof FilesView) {
   };
 }
 
-function mountTimeline(): { wrapper: ReturnType<typeof mount>; router: Router } {
+/**
+ * @param beforeMount runs immediately before `mount` — the only correct
+ *        place for fake timers: hikari's interval bus stamps its first due
+ *        time from the clock it sees at registration, so a fake clock
+ *        installed after the mount leaves that time unreachable and no poll
+ *        beat ever fires (measured: after-mount 0 beats, before-mount 1).
+ */
+function mountTimeline(beforeMount?: () => void): { wrapper: ReturnType<typeof mount>; router: Router } {
   const pinia = createPinia();
   setActivePinia(pinia);
   const router = createRouter({
@@ -65,6 +72,7 @@ function mountTimeline(): { wrapper: ReturnType<typeof mount>; router: Router } 
       { path: "/files/:folderId?", name: "files-folder", component: { template: "<div/>" } },
     ],
   });
+  beforeMount?.();
   const wrapper = mount(withHarness(TimelineView), { global: { plugins: [pinia, router, i18n] } });
   return { wrapper, router };
 }
@@ -102,6 +110,7 @@ describe("TimelineView (master-detail)", () => {
   it("returns to the hint after close", async () => {
     window.innerWidth = 1280;
     listTimelineMock.mockResolvedValue({ total: 1, offset: 0, limit: 40, items: [file("a")] });
+    vi.useFakeTimers();
     const { wrapper: w } = mountTimeline();
     wrapper = w;
     await flushPromises();
@@ -128,13 +137,14 @@ describe("TimelineView (master-detail)", () => {
     expect(w.find(".file-detail").exists()).toBe(true);
 
     listTimelineMock.mockResolvedValue({ total: 1, offset: 0, limit: 40, items: [file("b")] });
-    const host = w.element as HTMLElement;
-    const refresh = Array.from(host.querySelectorAll("button")).find(
-      (b) => b.getAttribute("aria-label") === i18n.global.t("common.actions.refresh"),
-    );
-    expect(refresh, "the harness renders the refresh action").toBeTruthy();
-    refresh!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    // The retired refresh button used to force this reload; the page now
+    // keeps itself current, so the same assertion rides ONE family poll
+    // beat. MUT:timeline-poll-dropped — removing `useAutoRefresh` from the
+    // view reddens this.
+    vi.advanceTimersByTime(PAGE_POLL_INTERVAL_MS * 2);
     await flushPromises();
+    await flushPromises();
+    vi.useRealTimers();
     expect(w.find(".file-detail").exists()).toBe(false);
   });
 

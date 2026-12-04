@@ -1,6 +1,7 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { createMemoryHistory, createRouter, type Router } from "vue-router";
+import { defineComponent, h } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The surface-level mount pins. These exist because a wave once shipped
@@ -47,8 +48,8 @@ vi.mock("@/api/files", () => ({
 
 import FilesView from "./FilesView";
 import PortalView from "./PortalView";
-import { HkToast, useToast } from "@celestia-island/hikari";
-import { provideActionBar } from "@/composables/useActionBar";
+import { HkToast, PAGE_POLL_INTERVAL_MS, useToast } from "@celestia-island/hikari";
+import { provideActionBar, useActionBarFooterCenter } from "@celestia-island/hikari";
 import { createAppI18n } from "@/i18n";
 import type { FileDto } from "@/types";
 
@@ -73,20 +74,48 @@ function file(id: string, over: Partial<FileDto> = {}): FileDto {
 const folder: FileDto = file("f1", { kind: "folder", mime: "", name: "docs", original_name: "docs" });
 
 function harness(View: typeof FilesView | typeof PortalView) {
-  return {
-    components: { View },
+  // A real render function with the view as a SIBLING of the rendered
+  // channels: `<component :is="() => …">` builds a new identity each
+  // render, so the bar's VNodes never mounted and every header assertion
+  // read an empty cluster. The footer swap mirrors AppShell: the page's
+  // subject switcher (the bucket root) registers on the footer-centre
+  // channel, so the harness renders that channel too.
+  // The footer band is its OWN component, exactly as the shell's footer slot
+  // is: `useActionBarFooterCenter` INJECTS, and a component can never see a
+  // provide made in its own setup — reading the channel in the provider's
+  // scope yields `undefined` (measured), which is not the shell's shape.
+  const Band = defineComponent({
+    name: "FilesHarnessFooter",
+    setup() {
+      const footer = useActionBarFooterCenter();
+      return () => h("div", { class: "harness-footer-center" }, footer?.render() ?? []);
+    },
+  });
+  return defineComponent({
+    name: "FilesHarness",
     setup() {
       const bar = provideActionBar();
-      return { bar };
+      return () => [
+        h("div", { class: "harness-actions" }, bar.actions.value.flatMap((r) => r())),
+        h(Band),
+        h(View),
+      ];
     },
-    template:
-      '<div><div class="harness-actions">' +
-      '<component :is="() => bar.actions.value.flatMap((r) => r())" />' +
-      "</div><View /></div>",
-  };
+  });
 }
 
-function mountWithRouter(View: typeof FilesView | typeof PortalView): { wrapper: ReturnType<typeof mount>; router: Router } {
+/** Let ONE family poll period elapse on the interval bus and settle. The
+ *  caller installed the fake clock BEFORE `mountWithRouter` (see there). */
+async function advanceOnePoll(): Promise<void> {
+  vi.advanceTimersByTime(PAGE_POLL_INTERVAL_MS * 2);
+  await flushPromises();
+  await flushPromises();
+}
+
+function mountWithRouter(
+  View: typeof FilesView | typeof PortalView,
+  beforeMount?: () => void,
+): { wrapper: ReturnType<typeof mount>; router: Router } {
   const pinia = createPinia();
   setActivePinia(pinia);
   const router = createRouter({
@@ -98,6 +127,7 @@ function mountWithRouter(View: typeof FilesView | typeof PortalView): { wrapper:
   });
   const host = document.createElement("div");
   document.body.appendChild(host);
+  beforeMount?.();
   const wrapper = mount(harness(View), { global: { plugins: [pinia, router, i18n] }, attachTo: host });
   // The family toast outlet renders the toasts these views raise; the
   // inline `role="alert"` paragraph is GONE (the user's hard rule), so the
@@ -188,6 +218,7 @@ describe("FilesView surface (mount pin)", () => {
 
   it("re-points the pane at the fresh row after a rename", async () => {
     listFolderMock.mockResolvedValueOnce({ total: 1, offset: 0, limit: 30, items: [file("a")], crumbs: [] });
+    vi.useFakeTimers();
     const { wrapper: w } = mountWithRouter(FilesView);
     wrapper = w;
     await flushPromises();
@@ -311,14 +342,12 @@ describe("FilesView surface (mount pin)", () => {
 
     // The row vanished server-side; the next roster no longer holds it.
     listFolderMock.mockResolvedValue({ total: 1, offset: 0, limit: 30, items: [file("b")], crumbs: [] });
-    // Drive the header's own refresh action (registered by usePageRefresh)
-    // rather than reaching into setup state the harness doesn't expose.
-    // MUT:header-refresh-lane — reverting the roster to a direct load()
-    // call reddens the reload pins above.
-    const refresh = w.find('.harness-actions button[aria-label="' + i18n.global.t("common.actions.refresh") + '"]');
-    expect(refresh.exists(), "the harness must render the refresh action").toBe(true);
-    await refresh.trigger("click");
-    await flushPromises();
+    // One family poll period elapses on the interval bus — the beat the
+    // retired refresh button used to force by hand (2026-12-03: the button
+    // is gone, the page keeps itself current). MUT:poll-lane-dropped —
+    // dropping the `useAutoRefresh` registration reddens this.
+    await advanceOnePoll();
+    vi.useRealTimers();
     expect(w.find(".file-detail").exists()).toBe(false);
   });
 
@@ -445,6 +474,7 @@ describe("PortalView pane guards", () => {
 
   it("drops the pane when a reload no longer carries the row", async () => {
     listFilesMock.mockResolvedValueOnce({ total: 1, offset: 0, limit: 30, items: [file("a")] });
+    vi.useFakeTimers();
     const { wrapper: w } = mountWithRouter(PortalView);
     wrapper = w;
     await flushPromises();
@@ -453,13 +483,9 @@ describe("PortalView pane guards", () => {
     expect(w.find(".file-detail").exists()).toBe(true);
 
     listFilesMock.mockResolvedValue({ total: 1, offset: 0, limit: 30, items: [file("b")] });
-    const host = w.element as HTMLElement;
-    const refresh = Array.from(host.querySelectorAll("button")).find(
-      (b) => b.getAttribute("aria-label") === i18n.global.t("common.actions.refresh"),
-    );
-    expect(refresh, "the harness renders the refresh action").toBeTruthy();
-    refresh!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    await flushPromises();
+    // One family poll beat (the retired refresh button's replacement).
+    await advanceOnePoll();
+    vi.useRealTimers();
     expect(w.find(".file-detail").exists()).toBe(false);
   });
 });
@@ -563,11 +589,16 @@ describe("FilesView per-bucket root (P2a)", () => {
     const { wrapper: w } = mountWithRouter(FilesView);
     wrapper = w;
     await flushPromises();
-    expect(w.find('[data-testid="bucket-root-select"]').exists()).toBe(true);
+    // The page-level SUBJECT switcher lives in the shell footer's centre
+    // zone (page-chrome law), not in a strip above the content. Pinning it
+    // through `.harness-footer-center` is what keeps a later "move it back
+    // into the body" edit from passing.
+    expect(w.find('.harness-footer-center [data-testid="bucket-root-select"]').exists()).toBe(true);
+    expect(w.find('[data-testid="bucket-root"]').exists()).toBe(false);
     expect(listBucketsMock).toHaveBeenCalledTimes(1);
     // The unreadable bucket's mark lives in the OPENED panel (§7's
     // files.list row: visible-without-read stays listed, marked).
-    await w.find('[data-testid="bucket-root-select"] .hk-select-trigger').trigger("click");
+    await w.find('.harness-footer-center [data-testid="bucket-root-select"] .hk-select-trigger').trigger("click");
     await flushPromises();
     expect(document.body.textContent).toContain("no read permission");
     w.unmount();
@@ -585,7 +616,7 @@ describe("FilesView create-share gating (P2b)", () => {
     listFolderMock.mockResolvedValue({ total: 1, offset: 0, limit: 30, items: [file("a")], crumbs: [] });
     const { wrapper: w } = mountWithRouter(FilesView);
     await flushPromises();
-    await w.find('[data-testid="bucket-root-select"] .hk-select-trigger').trigger("click");
+    await w.find('.harness-footer-center [data-testid="bucket-root-select"] .hk-select-trigger').trigger("click");
     await flushPromises();
     // Pick the sealed bucket.
     const sealed = Array.from(document.querySelectorAll(".hk-select-option"))
@@ -596,7 +627,7 @@ describe("FilesView create-share gating (P2b)", () => {
     await flushPromises();
     expect(w.find('[data-testid="create-share"]').exists()).toBe(false);
     // Back to the open bucket: the affordance returns.
-    await w.find('[data-testid="bucket-root-select"] .hk-select-trigger').trigger("click");
+    await w.find('.harness-footer-center [data-testid="bucket-root-select"] .hk-select-trigger').trigger("click");
     await flushPromises();
     const open = Array.from(document.querySelectorAll(".hk-select-option"))
       .find((el) => el.textContent?.trim() === "open");

@@ -18,7 +18,7 @@ vi.mock("@/api", () => ({
 import UsersView from "./UsersView";
 import { HkToast, useToast } from "@celestia-island/hikari";
 import { ApiError } from "@/api/client";
-import { provideActionBar } from "@/composables/useActionBar";
+import { provideActionBar } from "@celestia-island/hikari";
 import { createAppI18n } from "@/i18n";
 import { useAuthStore } from "@/stores/auth";
 import type { UserDto } from "@/types";
@@ -68,9 +68,9 @@ function mountView(): ReturnType<typeof mount> {
     components: { UsersView },
     setup() {
       const bar = provideActionBar();
-      // Render the roster and the bar's registered entries (the refresh
-      // button) so the failed-reload path is reachable from a test.
-      return () => [h(UsersView), h("div", { class: "probe-actions" }, bar.actions.value.flatMap((r) => r()))];
+      // Render the roster and the bar's registered entries (the page's
+      // create action) as siblings, so the header cluster is reachable.
+      return () => [h(UsersView), h("div", { class: "harness-actions" }, bar.actions.value.flatMap((r) => r()))];
     },
   };
   // attachTo keeps the tree in the live document — the dialogs teleport to
@@ -88,7 +88,10 @@ function toastTexts(): string[] {
 
 /** The header's create plus (the action-bar registration). */
 function createButton(): HTMLButtonElement | null {
-  const scope = document.querySelector<HTMLElement>(".probe-actions");
+  // The bar's registered entries now render into the family's
+  // `.harness-actions` cluster (renamed from `.probe-actions`, so a single
+  // class names the header cluster in every view harness).
+  const scope = document.querySelector<HTMLElement>(".harness-actions");
   if (!scope) return null;
   return (
     Array.from(scope.querySelectorAll<HTMLButtonElement>("button")).find(
@@ -114,6 +117,25 @@ afterEach(() => {
   const toast = useToast();
   for (const slot of toast.toasts.slice()) toast.remove(slot.id);
 });
+
+/**
+ * The page's CREATE action, as the family renders it since 2026-12-03: a
+ * SOLID LABELLED `HkButton` (primary/sm, plus glyph + visible title), not
+ * the old ghost `HkIconButton`. Looking it up by the icon class is what an
+ * older cut of this file did — that selector silently stops matching once
+ * the family shape lands, so the lookup asserts the new shape explicitly
+ * (the button carries a non-empty accessible name and its visible title).
+ */
+function createAction(): HTMLButtonElement | undefined {
+  return Array.from(document.querySelectorAll<HTMLButtonElement>(".harness-actions button")).find(
+    (b) =>
+      (b.getAttribute("aria-label") ?? "").length > 0 &&
+      // The solid family button's own class is `hk-btn` (+ `hk-btn-primary`
+      // `hk-btn-sm`); the retired ghost create wore `hk-icon-button`.
+      b.className.includes("hk-btn") &&
+      !b.className.includes("hk-icon-button"),
+  );
+}
 
 describe("UsersView (family table roster)", () => {
   it("renders one row per user with the account and role cells", async () => {
@@ -444,9 +466,7 @@ describe("UsersView (family table roster)", () => {
     listUsersMock.mockResolvedValue({ items: [user("me", "me", "admin")], total: 1 });
     wrapper = mountView();
     await flushPromises();
-    const create = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find(
-      (b) => (b.getAttribute("aria-label") ?? "").length > 0 && b.className.includes("hk-icon-button"),
-    );
+    const create = createAction();
     expect(create).toBeTruthy();
     create!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await flushPromises();

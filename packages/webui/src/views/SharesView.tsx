@@ -1,6 +1,8 @@
 import {
   HkAdminTablePage,
   HkIconButton,
+  PAGE_POLL_INTERVAL_MS,
+  useAutoRefresh,
   useToast,
   type HTableColumn,
 } from "@celestia-island/hikari";
@@ -8,7 +10,6 @@ import { Link2, Link2Off } from "lucide-vue-next";
 import { computed, defineComponent, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import * as files from "@/api/files";
-import { usePageRefresh } from "@/composables/usePageRefresh";
 import type { ShareDto } from "@/types";
 import { makeErrorText } from "@/composables/errorText";
 
@@ -48,7 +49,12 @@ export default defineComponent({
       try { shares.value = await files.shareList(); } catch (e) { error.value = errorText(e); } finally { loading.value = false; }
     }
     onMounted(() => void load());
-    usePageRefresh(() => load(), { loading });
+    // List page: family-period poll; `load()` always re-reads (no force flag).
+    useAutoRefresh(() => load(), {
+      intervalMs: PAGE_POLL_INTERVAL_MS,
+      loading,
+      error,
+    });
 
     /** The roster's column set (the family table anatomy); `key` doubles as
      * the cell-slot name. The token column is copy-exempt (its rendered value

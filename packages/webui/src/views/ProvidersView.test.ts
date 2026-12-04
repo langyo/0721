@@ -1,6 +1,7 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { createMemoryHistory, createRouter } from "vue-router";
+import { defineComponent, h } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const listProvidersMock = vi.fn();
@@ -14,7 +15,7 @@ vi.mock("@/api", () => ({
 
 import ProvidersView from "./ProvidersView";
 import { HkToast, useToast } from "@celestia-island/hikari";
-import { provideActionBar } from "@/composables/useActionBar";
+import { provideActionBar } from "@celestia-island/hikari";
 import { createAppI18n } from "@/i18n";
 import type { OAuthProviderPublic } from "@/types";
 
@@ -49,17 +50,20 @@ function mountView(): ReturnType<typeof mount> {
     history: createMemoryHistory(),
     routes: [{ path: "/", component: { template: "<div/>" } }],
   });
-  const Harness = {
-    components: { ProvidersView },
+  // The bar's registered entries render as a SIBLING of the view, through a
+  // real render function: a `<component :is="() => …">` builds a fresh
+  // component identity on every render, so the registered VNodes never
+  // mounted and the cluster read empty.
+  const Harness = defineComponent({
+    name: "ProvidersHarness",
     setup() {
       const bar = provideActionBar();
-      return { bar };
+      return () => [
+        h("div", { class: "harness-actions" }, bar.actions.value.flatMap((r) => r())),
+        h(ProvidersView),
+      ];
     },
-    template:
-      '<div><div class="harness-actions">' +
-      '<component :is="() => bar.actions.value.flatMap((r) => r())" />' +
-      "</div><ProvidersView /></div>",
-  };
+  });
   // attachTo so the teleported dialog and the bar's buttons are reachable
   // from `document` (the dialogs mount outside the wrapper tree).
   const host = document.createElement("div");
@@ -94,6 +98,25 @@ afterEach(() => {
   const toast = useToast();
   for (const slot of toast.toasts.slice()) toast.remove(slot.id);
 });
+
+/**
+ * The page's CREATE action, as the family renders it since 2026-12-03: a
+ * SOLID LABELLED `HkButton` (primary/sm, plus glyph + visible title), not
+ * the old ghost `HkIconButton`. Looking it up by the icon class is what an
+ * older cut of this file did — that selector silently stops matching once
+ * the family shape lands, so the lookup asserts the new shape explicitly
+ * (the button carries a non-empty accessible name and its visible title).
+ */
+function createAction(): HTMLButtonElement | undefined {
+  return Array.from(document.querySelectorAll<HTMLButtonElement>(".harness-actions button")).find(
+    (b) =>
+      (b.getAttribute("aria-label") ?? "").length > 0 &&
+      // The solid family button's own class is `hk-btn` (+ `hk-btn-primary`
+      // `hk-btn-sm`); the retired ghost create wore `hk-icon-button`.
+      b.className.includes("hk-btn") &&
+      !b.className.includes("hk-icon-button"),
+  );
+}
 
 describe("ProvidersView (family table roster)", () => {
   it("titles the name column with a column label, not the page title", async () => {
@@ -197,9 +220,7 @@ describe("ProvidersView (family table roster)", () => {
     wrapper = mountView();
     await flushPromises();
 
-    const create = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find(
-      (b) => (b.getAttribute("aria-label") ?? "").length > 0 && b.className.includes("hk-icon-button"),
-    );
+    const create = createAction();
     expect(create).toBeTruthy();
     create!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await flushPromises();
@@ -267,9 +288,7 @@ describe("ProvidersView (family table roster)", () => {
     wrapper = mountView();
     await flushPromises();
 
-    const create = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find(
-      (b) => (b.getAttribute("aria-label") ?? "").length > 0 && b.className.includes("hk-icon-button"),
-    );
+    const create = createAction();
     expect(create, "the harness must render the create action").toBeTruthy();
     create!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await flushPromises();
@@ -311,9 +330,7 @@ describe("ProvidersView (family table roster)", () => {
     listProvidersMock.mockResolvedValue([provider()]);
     wrapper = mountView();
     await flushPromises();
-    const create = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find(
-      (b) => (b.getAttribute("aria-label") ?? "").length > 0 && b.className.includes("hk-icon-button"),
-    );
+    const create = createAction();
     expect(create).toBeTruthy();
     create!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await flushPromises();

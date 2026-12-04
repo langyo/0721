@@ -6,6 +6,9 @@ import {
   HkIconButton,
   HkInput,
   HkRadio,
+  PAGE_POLL_INTERVAL_MS,
+  useAutoRefresh,
+  usePageCreateAction,
   useToast,
   type HTableColumn,
 } from "@celestia-island/hikari";
@@ -15,8 +18,6 @@ import { useI18n } from "vue-i18n";
 
 import * as api from "@/api";
 import { ApiError } from "@/api/client";
-import { usePageCreateAction } from "@/composables/usePageCreateAction";
-import { usePageRefresh } from "@/composables/usePageRefresh";
 import { useAuthStore } from "@/stores/auth";
 import type { Role, UserDto } from "@/types";
 import { makeErrorText } from "@/composables/errorText";
@@ -55,6 +56,12 @@ export default defineComponent({
     // its pins live in composables/errorText).
     const errorText = makeErrorText(t);
 
+    /**
+     * `reset = true` re-reads from offset 0; `false` appends the next page.
+     * The poll must use the `true` form — and that path is also
+     * DEPTH-PRESERVING: it re-reads as many rows as are already on screen,
+     * so a beat never truncates what the operator loaded with Load more.
+     */
     async function load(reset: boolean) {
       // Re-entrancy guard: the paging offset below is read from the live
       // list, so two overlapping calls would append the same page twice.
@@ -62,8 +69,9 @@ export default defineComponent({
       loading.value = true;
       loadError.value = null;
       try {
+        const keep = Math.max(users.value.length, PAGE_SIZE);
         const offset = reset ? 0 : users.value.length;
-        const page = await api.listUsers(offset, PAGE_SIZE);
+        const page = await api.listUsers(offset, reset ? keep : PAGE_SIZE);
         users.value = reset ? page.items : [...users.value, ...page.items];
         total.value = page.total;
       } catch (err) {
@@ -77,7 +85,14 @@ export default defineComponent({
       void load(true);
     });
 
-    usePageRefresh(() => load(true), { loading });
+    // List page: family-period poll on `load(true)` — the never-append AND
+    // depth-preserving form (see `load`). `reset` is also what defeats the
+    // re-entrancy guard above, so the beat reaches the wire.
+    useAutoRefresh(() => load(true), {
+      intervalMs: PAGE_POLL_INTERVAL_MS,
+      loading,
+      error: loadError,
+    });
 
     // ── create dialog ──────────────────────────────────────────────────
 

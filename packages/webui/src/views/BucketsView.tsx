@@ -7,6 +7,9 @@ import {
   HkInput,
   HkSelect,
   HkSwitch,
+  useAutoRefresh,
+  usePageCreateAction,
+  PAGE_POLL_INTERVAL_MS,
   useToast,
   type HTableColumn,
   type ModalAction,
@@ -27,8 +30,6 @@ import {
 } from "@/api/buckets";
 import { listUsers } from "@/api";
 import type { UserDto } from "@/types";
-import { usePageCreateAction } from "@/composables/usePageCreateAction";
-import { usePageRefresh } from "@/composables/usePageRefresh";
 import { makeErrorText } from "@/composables/errorText";
 
 import "./BucketsView.scss";
@@ -92,7 +93,15 @@ export default defineComponent({
       }
     }
     onMounted(() => void load());
-    usePageRefresh(() => load(), { loading });
+    // List page: keeps itself current on the family period; `load` takes no
+    // force flag and unconditionally re-reads, so a plain call reaches the
+    // wire. A failed poll reports through `error` and turns the status light
+    // yellow (2026-12-03 ruling — the refresh button is retired).
+    useAutoRefresh(() => load(), {
+      intervalMs: PAGE_POLL_INTERVAL_MS,
+      loading,
+      error,
+    });
 
     // ── upsert ─────────────────────────────────────────────────────────
 

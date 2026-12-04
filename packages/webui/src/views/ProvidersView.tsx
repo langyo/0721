@@ -6,6 +6,9 @@ import {
   HkInput,
   HkRadio,
   HkSwitch,
+  PAGE_POLL_INTERVAL_MS,
+  useAutoRefresh,
+  usePageCreateAction,
   useToast,
   type HTableColumn,
 } from "@celestia-island/hikari";
@@ -14,8 +17,6 @@ import { computed, defineComponent, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 
 import * as api from "@/api";
-import { usePageCreateAction } from "@/composables/usePageCreateAction";
-import { usePageRefresh } from "@/composables/usePageRefresh";
 import type { OAuthProviderPublic } from "@/types";
 import { makeErrorText } from "@/composables/errorText";
 
@@ -70,7 +71,12 @@ export default defineComponent({
       void load();
     });
 
-    usePageRefresh(() => load(), { loading });
+    // List page: family-period poll; `load()` always re-reads (no force).
+    useAutoRefresh(() => load(), {
+      intervalMs: PAGE_POLL_INTERVAL_MS,
+      loading,
+      error: loadError,
+    });
 
     // ── the edit dialog ────────────────────────────────────────────────
 

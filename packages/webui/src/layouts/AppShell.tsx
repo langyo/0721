@@ -5,10 +5,12 @@ import {
   HkButton,
   HkIconButton,
   HkMenu,
+  HkConnectionStatus,
   HkModal,
-  HkStatusBar,
   HSidebar,
   useChromeActionSize,
+  HK_CONNECTION_PROBE,
+  HK_ENGINE_HEALTH,
   type HkMenuItem,
 } from "@celestia-island/hikari";
 import {
@@ -26,7 +28,7 @@ import {
   Users as UsersIcon,
 } from "lucide-vue-next";
 import { appVersionLabel } from "@/lib/versionLabel";
-import { computed, defineComponent, h, ref, type Component, type VNode } from "vue";
+import { computed, defineComponent, h, provide, ref, type Component, type VNode } from "vue";
 import { useI18n } from "vue-i18n";
 import { RouterView, useRoute, useRouter } from "vue-router";
 
@@ -44,19 +46,26 @@ import "./AppShell.scss";
  *
  *  - `HkAdminShell` owns the frame AND the page action bar: it hands
  *    the header slot the ranked `actions` (slot order
- *    [create][filter][search][refresh][window] — the law lives in
- *    hikari's PageActionSlot) plus the page-owned `center` renderer.
- *    Views register through `useActionBar()` (upstream); nothing in
- *    this layout touches the bar anymore.
+ *    [create][filter][search][window] — the law lives in hikari's
+ *    PageActionSlot; the refresh slot is retired) plus the page-owned
+ *    `center` renderer. Views register through `useActionBar()` (upstream).
+ *    This layout never reads the bar's channels itself — see the footer
+ *    note below for why that would not work.
  *  - The sidebar is the family grouped nav (`HSidebar` + `HkMenu`):
  *    themed collapsible sections — content / access / system — with
  *    the system group mounted only for admins.
  *  - The header carries the identity face: avatar menu → the account
  *    window (HkModal), the language cascade, logout, and the gear that
  *    opens the family settings dialog (theme / language / about).
- *  - The footer is the family `HkStatusBar`: the panel version + the
- *    LIVE engine identity (from /api/health) + the transport probe
- *    (WS tier, heartbeat latency, retry round) with tap-to-retry.
+ *  - The footer is the family `HkConnectionStatus` (NOT a hand-rolled
+ *    `HkStatusBar`): the panel version + the LIVE engine identity (from
+ *    /api/health) + the transport probe with tap-to-retry, PLUS the
+ *    data-freshness lane that paints the dot yellow when a list page's
+ *    polling falls behind. The probe and health go in through hikari's own
+ *    injection points, so the light is the same component every face ships.
+ *    A page's subject switcher joins the band's centre zone through the
+ *    footer slot's `centre` payload (HkFaceShell reads that channel in its
+ *    own scope; reading it here would be dead code).
  */
 
 /** The header slot's payload the shell hands down: the ranked action
@@ -87,6 +96,15 @@ export default defineComponent({
 
     const { result: probe, retryNow } = useConnectionProbe();
     const { health } = useEngineHealth();
+
+    // The light's two data sources go through the family's ONE injection
+    // points instead of being hand-fed as props: HkConnectionStatus reads
+    // them itself, so the bottom-left dot is the same component every other
+    // face ships (and the page's polling lanes reach it for free — a list
+    // page whose data stopped following turns it yellow with no wiring
+    // here).
+    provide(HK_CONNECTION_PROBE, { result: probe, retryNow });
+    provide(HK_ENGINE_HEALTH, health);
 
     const headerTitle = computed(() =>
       typeof route.meta.titleKey === "string" ? t(route.meta.titleKey) : "",
@@ -178,22 +196,6 @@ export default defineComponent({
     // Family rule: the status bar shows `<version> <branch>:<hash7>` so two
     // builds of the same semver are distinguishable (see lib/versionLabel).
     const versionLabel: string = appVersionLabel();
-
-    const statusBarState = computed<"connected" | "reconnecting" | "disconnected" | "connecting">(
-      () => {
-        switch (probe.value.state) {
-          case "connected":
-            return "connected";
-          case "connecting":
-            return "connecting";
-          case "reconnecting":
-            return "reconnecting";
-          default:
-            // disconnected | failed collapse: the bar has no failed lamp.
-            return "disconnected";
-        }
-      },
-    );
 
     return () => (
       <>
@@ -289,18 +291,27 @@ export default defineComponent({
               <RouterView />
             ),
 
-            footer: () => (
-              <HkStatusBar
-                version={versionLabel}
-                engineVersion={health.value?.engineVersion ?? null}
-                engineBuildHash={health.value?.engineBuildHash ?? undefined}
-                connectionStatus={statusBarState.value}
-                latencyMs={probe.value.latencyMs ?? undefined}
-                transportTier={probe.value.transportTier}
-                attemptNumber={probe.value.attemptNumber}
-                countdown={probe.value.countdown}
-                onRetry={retryNow}
-              />
+            // The band's zones: HkConnectionStatus renders its own left /
+            // centre / right trio, and its centre has no slot — so a page's
+            // subject switcher rides the band as a second centre zone after
+            // the light rather than inside it (ayane's shell ships the same
+            // shape).
+            //
+            // `centre` MUST come from the slot payload, not from a
+            // `useActionBarFooterCenter()` call in this component's setup:
+            // `provideActionBar()` runs inside HkAdminShell (a DESCENDANT of
+            // this component), and a component can never inject a provide
+            // made in its own subtree — the call would return `undefined`
+            // forever and the switcher would never mount. HkFaceShell reads
+            // the channel in ITS scope and hands it down as `centre`
+            // (HkFaceShell's footer payload); this slot just renders it.
+            footer: (params?: { centre?: () => VNode[] }) => (
+              <>
+                <HkConnectionStatus standalone={false} inlineVersions={true} version={versionLabel} />
+                {params?.centre ? (
+                  <div class="s-status-bar-center">{params.centre()}</div>
+                ) : null}
+              </>
             ),
           }}
         </HkAdminShell>

@@ -1,10 +1,16 @@
-import { HkButton, HkEmptyState, HkIconButton, HkMasterDetail } from "@celestia-island/hikari";
+import {
+  HkButton,
+  HkEmptyState,
+  HkIconButton,
+  HkMasterDetail,
+  PAGE_POLL_INTERVAL_MS,
+  useAutoRefresh,
+} from "@celestia-island/hikari";
 import { ExternalLink, Images } from "lucide-vue-next";
 import { defineComponent, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import * as files from "@/api/files";
 import FileDetailView from "@/components/FileDetailView";
-import { usePageRefresh } from "@/composables/usePageRefresh";
 import type { FileDto } from "@/types";
 
 import "./TimelineView.scss";
@@ -22,10 +28,17 @@ export default defineComponent({
      * component hands out no selection of its own (its contract). */
     const selected = ref<FileDto | null>(null);
 
+    /**
+     * `reset = true` re-reads from offset 0; `false` appends the next page.
+     * The poll must use the `true` form, but a bare offset-0 window would
+     * also truncate whatever the operator pulled in with Load more — so the
+     * reset path re-reads as many rows as are already on screen.
+     */
     async function load(reset: boolean) {
       loading.value = true;
       try {
-        const page = await files.listTimeline(reset ? 0 : items.value.length, PAGE);
+        const keep = Math.max(items.value.length, PAGE);
+        const page = await files.listTimeline(reset ? 0 : items.value.length, reset ? keep : PAGE);
         items.value = reset ? page.items : [...items.value, ...page.items];
         total.value = page.total;
         if (reset && selected.value && !page.items.some((f) => f.id === selected.value?.id)) {
@@ -34,7 +47,15 @@ export default defineComponent({
       } finally { loading.value = false; }
     }
     onMounted(() => void load(true));
-    usePageRefresh(() => load(true), { loading });
+    // List page: family-period poll on `load(true)` — the never-append AND
+    // depth-preserving form (see `load`), so a beat refreshes the rows the
+    // operator already loaded instead of cutting them back to page one.
+    // No `error` ref: `load` swallows nothing
+    // into one (a rejected fetch surfaces through the thrown promise).
+    useAutoRefresh(() => load(true), {
+      intervalMs: PAGE_POLL_INTERVAL_MS,
+      loading,
+    });
 
     function openExternal(url: string): void {
       window.open(url, "_blank", "noopener");

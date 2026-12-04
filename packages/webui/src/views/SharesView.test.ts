@@ -12,7 +12,7 @@ vi.mock("@/api/files", () => ({
 
 import SharesView from "./SharesView";
 import { HkToast, useToast } from "@celestia-island/hikari";
-import { provideActionBar } from "@/composables/useActionBar";
+import { provideActionBar } from "@celestia-island/hikari";
 import { createAppI18n } from "@/i18n";
 import type { ShareDto } from "@/types";
 

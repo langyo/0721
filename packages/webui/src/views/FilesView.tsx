@@ -1,4 +1,4 @@
-import { HkAdaptiveDialog, HkButton, HkEmptyState, HkIconButton, HkInput, HkMasterDetail, HkSelect, HkSwitch, useChromeActionSize, useToast } from "@celestia-island/hikari";
+import { HkAdaptiveDialog, HkButton, HkEmptyState, HkIconButton, HkInput, HkMasterDetail, HkSelect, HkSwitch, PAGE_POLL_INTERVAL_MS, useActionBar, useAutoRefresh, useChromeActionSize, usePageCreateAction, useToast } from "@celestia-island/hikari";
 import {
   Copy,
   FileArchive,
@@ -21,9 +21,6 @@ import { RouterLink } from "vue-router";
 import * as files from "@/api/files";
 import type { ChainEntry } from "@/api/files";
 import { listBuckets, type StorageBucket } from "@/api/buckets";
-import { useActionBar } from "@/composables/useActionBar";
-import { usePageCreateAction } from "@/composables/usePageCreateAction";
-import { usePageRefresh } from "@/composables/usePageRefresh";
 import type { FileDto } from "@/types";
 import { makeErrorText } from "@/composables/errorText";
 import FileDetailView from "@/components/FileDetailView";
@@ -97,6 +94,12 @@ export default defineComponent({
     const quotaUsed = ref(0);
     const quotaLimit = ref<number | null>(null);
 
+    /** The poll's failure signal. `load` reports into a toast (transient
+     *  feedback beside no DOM), which the freshness lane cannot read — so a
+     *  failed beat also records itself here, and the status light goes
+     *  yellow instead of pretending the roster is current. */
+    const pollError = ref<string | null>(null);
+
     async function load() {
       loading.value = true;
       try {
@@ -111,9 +114,11 @@ export default defineComponent({
         const q = await files.quotaGet();
         quotaUsed.value = Number(q.used_bytes);
         quotaLimit.value = q.quota_bytes != null ? Number(q.quota_bytes) : null;
+        pollError.value = null;
       } catch (e) {
         // Transient load feedback: a toast, never DOM beside the roster.
         toast.error(errorText(e));
+        pollError.value = errorText(e);
       } finally {
         loading.value = false;
       }
@@ -131,7 +136,14 @@ export default defineComponent({
       if (folderId.value) void router.push("/files");
       else void load();
     });
-    usePageRefresh(() => load(), { loading });
+    // List page: family-period poll. `load()` takes no force flag and
+    // always re-reads, so the plain call reaches the wire; the swallow-only
+    // toast path is why the verdict is paired in at the catch above.
+    useAutoRefresh(() => load(), {
+      intervalMs: PAGE_POLL_INTERVAL_MS,
+      loading,
+      error: pollError,
+    });
 
     // Breadcrumb: root → … → current, via files.chain (deep-linkable).
     const chain = ref<ChainEntry[]>([]);
@@ -375,24 +387,34 @@ export default defineComponent({
       }, { icon: () => h(Upload, { size: 16 }) })];
     }, "custom-upload");
 
+    // The bucket root is this page's SUBJECT, and the family puts a page
+    // subject switcher in the footer's centre band (page-chrome law) —
+    // never as a select above the content it re-renders. The renderer
+    // reads `bucketOptions` / `selectedBucket` INSIDE itself, so the one
+    // registration follows every later bucket-list change.
+    bar.setFooterCenter(() => {
+      if (bucketOptions.value.length === 0) return [];
+      return [h(HkSelect, {
+        modelValue: selectedBucket.value,
+        options: bucketOptions.value,
+        panelTitle: t("common.files.bucketRoot"),
+        placeholder: t("common.files.bucketAll"),
+        "data-testid": "bucket-root-select",
+        sheetOnMobile: true,
+        "onUpdate:modelValue": (v: string) => (selectedBucket.value = v),
+      })];
+    });
+
     return () => (
       <section class="files-page">
         <input ref={fileInput} type="file" multiple hidden onChange={onFilesPicked} />
 
-        {/* The per-bucket root selector (P2a): every visible bucket, the
-            unreadable one marked「无读取权限」(§7's files.list row). */}
-        {bucketOptions.value.length > 0 ? (
-          <div class="bucket-root" data-testid="bucket-root">
-            <HkSelect
-              modelValue={selectedBucket.value}
-              options={bucketOptions.value}
-              panelTitle={t("common.files.bucketRoot")}
-              placeholder={t("common.files.bucketAll")}
-              data-testid="bucket-root-select"
-              onUpdate:modelValue={(v: string) => (selectedBucket.value = v)}
-            />
-          </div>
-        ) : null}
+        {/* The per-bucket root selector (P2a) is a PAGE-LEVEL SUBJECT
+            SWITCHER — which bucket root this file tree stands on — so it
+            lives in the shell footer's centre zone (registered through
+            `setFooterCenter` below), not as a strip above the content it
+            re-renders. The selector keeps its `bucket-root-select` test id,
+            so the wire tests keep their handle on the control itself. */}
 
         {/* Breadcrumb */}
         <nav class="breadcrumb" aria-label={t("common.files.breadcrumbRoot")}>
