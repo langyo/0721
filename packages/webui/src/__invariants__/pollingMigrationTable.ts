@@ -8,10 +8,14 @@
  * cannot drift from the tree.
  *
  * MAINTAINED BY HAND — there is no generator. The roster was taken from
- * `git grep -l "usePageRefresh(" origin/master -- packages/webui/src` at
- * the branch point (`390722d`, the #76 merge) minus the fork's own module
- * and its test. From then on the TESTS are the authority: a page added or
- * dropped here without a matching source change fails `MUT:table-drift`.
+ * `git grep -l "usePageRefresh(" 390722d -- packages/webui/src` — the fixed
+ * branch point (`390722d`, the #76 merge, parent of the migration PR) —
+ * minus the fork's own module and its test. It is deliberately NOT derived
+ * from `origin/master`: that ref is a moving target, and it holds the calls
+ * only until this migration lands (measured: 10 view hits at `390722d`, 0 at
+ * the merge `c4a2ea1`), so a pin reading it goes green only by accident.
+ * From then on the TESTS are the authority: a page added or dropped here
+ * without a matching source change fails `MUT:table-drift`.
  *
  * Two dispositions:
  *
