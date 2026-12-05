@@ -6,25 +6,35 @@
 //! function body, so a fix landed in one and not the other reddens here
 //! instead of shipping a validator that disagrees with its own tests.
 
-/// The parser body in `src/build_identity.rs`, from its opening brace to its
-/// closing one, with the `pub` visibility and the doc comments stripped.
-fn lib_parser_body() -> &'static str {
-    let src = include_str!("../src/build_identity.rs");
-    let at = src
-        .find("pub fn parse_identity_token(")
-        .expect("the lib parser exists");
-    let start = src[..at].rfind('\n').map_or(0, |nl| nl + 1);
-    &src[start..]
+/// Read a source file at RUNTIME, not `include_str!`: cargo's dep-info does
+/// track `include_str!` targets, but only once a test binary has been built
+/// against them — a `--reuse-target` cache can serve a stale binary and the
+/// pin passes against an old snapshot. Reading on every run makes the pin
+/// independent of the build cache's state.
+fn source(relative: &str) -> String {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(relative);
+    std::fs::read_to_string(&path).unwrap_or_else(|err| panic!("{}: {err}", path.display()))
 }
 
-/// The parser body in `build.rs`'s shim, same normalization.
-fn shim_parser_body() -> &'static str {
-    let src = include_str!("../build.rs");
-    let at = src
-        .find("pub fn parse(")
-        .expect("the build-script shim exists");
-    let start = src[..at].rfind('\n').map_or(0, |nl| nl + 1);
-    &src[start..]
+/// The function starting at `marker` (`pub fn <name>(`), from its signature
+/// line to its closing brace.
+fn function_in<'a>(source: &'a str, marker: &str) -> &'a str {
+    let at = source
+        .find(marker)
+        .unwrap_or_else(|| panic!("{marker:?} not found"));
+    let start = source[..at].rfind('\n').map_or(0, |nl| nl + 1);
+    &source[start..]
+}
+
+/// A function in `src/build_identity.rs` by its signature marker.
+fn lib_fn(marker: &str) -> String {
+    function_in(&source("src/build_identity.rs"), marker).to_owned()
+}
+
+/// A function in `build.rs` by its signature marker (the shim's parser is
+/// named `parse`; the ladder keeps its name).
+fn shim_fn(marker: &str) -> String {
+    function_in(&source("build.rs"), marker).to_owned()
 }
 
 /// Reduce a Rust function to the tokens that matter: strip line comments and
@@ -55,37 +65,80 @@ fn canonical(fn_src: &str) -> String {
 // MUT:parser-copies-agree — the build script's copy of the parser must equal
 // the library's, token for token. Editing one without the other (the trap
 // this file exists for) reddens this case.
+// The git ladder is duplicated the same way (build script ↔ lib) and is
+// pinned the same way: a detached-checkout fix landed in one copy and not
+// the other is exactly the drift this catches.
+//
+// MUT:ladder-copies-agree
+// MUT:git-in-copies-agree
+#[test]
+fn the_build_script_git_helper_is_the_library_git_helper() {
+    assert_eq!(
+        canonical(&lib_fn("fn git_in(")),
+        canonical(&shim_fn("fn git_in(")),
+        "build.rs's git_in and src/build_identity.rs have drifted apart"
+    );
+}
+
+#[test]
+fn the_build_script_ladder_is_the_library_ladder() {
+    assert_eq!(
+        canonical(&lib_fn("pub fn git_identity(")),
+        canonical(&shim_fn("fn git_identity(")),
+        "build.rs's git ladder and src/build_identity.rs have drifted apart"
+    );
+}
+
 #[test]
 fn the_build_script_parser_is_the_library_parser() {
     assert_eq!(
-        canonical(lib_parser_body()),
-        canonical(shim_parser_body()),
+        canonical(&lib_fn("pub fn parse_identity_token(")),
+        canonical(&shim_fn("pub fn parse(")),
         "build.rs's shim and src/build_identity.rs have drifted apart"
     );
 }
 
-// The container hand-off. `build.rs` reads `PANEL_BUILD_IDENTITY` (the one
-// name the whole pipeline speaks — vite and `publish.yml`) and falls THROUGH
-// to git on a malformed value. This test runs in a git checkout, so the
-// stamped identity is non-null either way; what it pins is that a VALID
-// hand-off WINS over git — the Dockerfile's `stage-build` declares the same
-// ARG, so this is the branch the shipped container relies on.
+// Three BUILD-TIME facts are baked into every binary: what the environment
+// OFFERED as a hand-off (raw), what the build TOOK (parsed), and the final
+// identity. Their consistency is what "a valid hand-off wins over git" means,
+// asserted without ever consulting the test process's env (under `cargo test`
+// that env IS the build env, so an env-derived expectation is self-referential
+// and a build that silently ignored the variable stayed green).
 //
-// It only bites when the binary was built with the variable set, which the
-// plain `cargo test` never does: `scripts/` would need a rebuild cycle. So
-// the assertion is conditional on the build having seen a hand-off, and the
-// guard below is what makes the Docker wiring observable at all.
+//   offered parses     → taken == parsed(offer) AND identity == taken
+//   offered malformed  → taken == None (refused), identity is git's
+//   nothing offered     → taken == None, identity is git's
+//
+// MUT:hand-off-wins — a `hand_off()` that returns None while a VALID value
+// was offered fails the first row; one that returns a hand-off but stamps
+// git's answer instead fails the identity equality.
 #[test]
-fn a_valid_hand_off_wins_over_git_when_one_was_baked() {
-    // Whatever build.rs baked, it is either the hand-off (when the pipeline
-    // set one) or this checkout's `<branch>:<hash>`. Both must satisfy the
-    // parser — a malformed hand-off must never reach the binary.
-    let stamped = i0721_server::build_identity::stamped_identity();
-    if let Some(identity) = stamped {
-        assert!(
-            i0721_server::build_identity::parse_identity_token(identity).as_deref()
-                == Some(identity),
-            "a stamped identity is always canonical: {identity}"
-        );
+fn a_valid_offered_hand_off_is_taken_and_stamped() {
+    use i0721_server::build_identity::{
+        baked_hand_off, hand_off_offered, parse_identity_token, stamped_identity,
+    };
+    let offered = hand_off_offered();
+    let taken = baked_hand_off();
+    match offered {
+        Some(raw) => {
+            let parsed = parse_identity_token(raw);
+            assert_eq!(
+                taken,
+                parsed.as_deref(),
+                "a VALID offer must be taken verbatim; a malformed one must be refused"
+            );
+            if let (Some(taken), Some(stamped)) = (taken, stamped_identity()) {
+                assert_eq!(
+                    taken, stamped,
+                    "the taken hand-off must BE the stamped identity"
+                );
+            }
+        }
+        None => {
+            assert_eq!(
+                taken, None,
+                "nothing was offered, so nothing may have been taken"
+            );
+        }
     }
 }

@@ -25,26 +25,41 @@ fn git(args: &[&str]) -> Option<String> {
         .map(|s| s.trim().to_owned())
 }
 
-/// The git ladder, identical to the panel's: short hash, then the branch —
-/// or, when HEAD is detached, the default branch's name if HEAD is exactly
-/// its tip, else `name-rev` with `~N` / `^N` depth stripped.
-fn git_identity() -> Option<String> {
-    let short = git(&["rev-parse", "--short=7", "HEAD"])?;
+/// A copy of `src/build_identity.rs::git_in` (pinned equal by the parity test).
+fn git_in(cwd: &std::path::Path, args: &[&str]) -> Option<String> {
+    let out = std::process::Command::new("git")
+        .args(args)
+        .current_dir(cwd)
+        .output()
+        .ok()?;
+    out.status.success().then_some(())?;
+    String::from_utf8(out.stdout)
+        .ok()
+        .map(|s| s.trim().to_owned())
+}
+
+/// A copy of `src/build_identity.rs::git_identity` (a build script cannot
+/// link its crate); `tests/build_identity_parity.rs` pins the two equal.
+fn git_identity(root: &std::path::Path) -> Option<String> {
+    let short = git_in(root, &["rev-parse", "--short=7", "HEAD"])?;
     if !(7..=40).contains(&short.len()) || !short.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
     let commit = short.to_lowercase();
-    let mut branch = git(&["rev-parse", "--abbrev-ref", "HEAD"]).unwrap_or_default();
+    let mut branch = git_in(root, &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap_or_default();
     if branch.is_empty() || branch == "HEAD" {
-        if let Some(sym) = git(&["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]) {
+        if let Some(sym) = git_in(
+            root,
+            &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+        ) {
             let name = sym.split('/').skip(1).collect::<Vec<_>>().join("/");
             if !name.is_empty() && name != "HEAD" {
-                if let Some(head) = git(&["rev-parse", "HEAD"]) {
+                if let Some(head) = git_in(root, &["rev-parse", "HEAD"]) {
                     for reference in [
                         format!("refs/heads/{name}"),
                         format!("refs/remotes/origin/{name}"),
                     ] {
-                        if git(&["rev-parse", "--verify", &reference]).as_deref()
+                        if git_in(root, &["rev-parse", "--verify", &reference]).as_deref()
                             == Some(head.as_str())
                         {
                             return Some(format!("{name}:{commit}"));
@@ -53,8 +68,11 @@ fn git_identity() -> Option<String> {
                 }
             }
         }
-        branch =
-            git(&["name-rev", "--name-only", "--exclude=refs/tags/*", "HEAD"]).unwrap_or_default();
+        branch = git_in(
+            root,
+            &["name-rev", "--name-only", "--exclude=refs/tags/*", "HEAD"],
+        )
+        .unwrap_or_default();
         branch = branch
             .split('~')
             .next()
@@ -79,6 +97,10 @@ fn git_identity() -> Option<String> {
 /// identity. `I0721_BUILD_IDENTITY` stays as a server-local alias for
 /// hand-driven builds; a malformed value falls THROUGH to git, never bakes.
 fn hand_off() -> Option<String> {
+    // Same shape as `src/build_identity.rs::hand_off` (the build script
+    // cannot link its crate, so the parser is a shim pinned byte-equal by
+    // `tests/build_identity_parity.rs`; the loop below is pinned by the
+    // lib's own `hand_off` test through that parity).
     for key in ["PANEL_BUILD_IDENTITY", "I0721_BUILD_IDENTITY"] {
         if let Some(raw) = std::env::var_os(key) {
             if let Some(parsed) = raw.to_str().and_then(i0721_build_identity_shim::parse) {
@@ -108,7 +130,34 @@ fn main() {
             println!("cargo:rerun-if-changed={path}");
         }
     }
-    let identity = hand_off().or_else(git_identity);
+    // Bake what THIS build took as the hand-off, next to the identity it
+    // stamped, so a test can assert "the hand-off won" against build-time
+    // facts — never against the test process's own environment, which under
+    // `cargo test` IS the build environment and would make the assertion
+    // self-referential (a build that silently ignored the variable stayed
+    // green for exactly that reason).
+    // The RAW hand-off the environment offered (first set variable,
+    // verbatim, BEFORE parsing) — so a build that silently IGNORES a set and
+    // VALID variable is observable: the test re-parses the offered value with
+    // the same parser and, when it parses, requires that it was taken. A
+    // malformed offer is legitimately refused (and that is pinned by the
+    // parser's own tests), so no env is consulted at test time.
+    let hand_off_offered = ["PANEL_BUILD_IDENTITY", "I0721_BUILD_IDENTITY"]
+        .iter()
+        .find_map(std::env::var_os)
+        .and_then(|raw| raw.to_str().map(str::to_owned));
+    let baked_hand_off = hand_off();
+    let identity = baked_hand_off
+        .clone()
+        .or_else(|| git_identity(std::path::Path::new(".")));
+    match baked_hand_off.as_deref() {
+        Some(hand_off) => println!("cargo:rustc-env=I0721_BUILD_HAND_OFF={hand_off}"),
+        None => println!("cargo:rustc-env=I0721_BUILD_HAND_OFF="),
+    }
+    match hand_off_offered.as_deref() {
+        Some(offered) => println!("cargo:rustc-env=I0721_BUILD_HAND_OFF_OFFERED={offered}"),
+        None => println!("cargo:rustc-env=I0721_BUILD_HAND_OFF_OFFERED="),
+    }
     match identity.as_deref() {
         Some(identity) => println!("cargo:rustc-env=I0721_BUILD_IDENTITY={identity}"),
         None => println!("cargo:rustc-env=I0721_BUILD_IDENTITY="),

@@ -12,6 +12,11 @@ publish.workspace = true
 name = "i0721-server"
 path = "src/main.rs"
 
+# Prints the identity build.rs would stamp (see README "构建身份").
+[[bin]]
+name = "i0721-build-identity"
+path = "src/bin/i0721-build-identity.rs"
+
 [dependencies]
 kirino-config = "^0.9"
 i0721-proto = { workspace = true }

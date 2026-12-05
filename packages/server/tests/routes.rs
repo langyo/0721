@@ -315,38 +315,35 @@ async fn health_is_ok_and_reports_the_settings_source() {
                 hash.to_lowercase(),
                 "the hash is lowercase: {identity}"
             );
-            // WHEN the identity came from git it must be THIS checkout's HEAD.
-            // A hand-off (`PANEL_BUILD_IDENTITY` / `I0721_BUILD_IDENTITY`,
-            // what the release pipeline and the compose files pass) is an
-            // explicit override and may name any commit — so only assert
-            // HEAD when no hand-off was baked for this build.
-            let hand_off = ["PANEL_BUILD_IDENTITY", "I0721_BUILD_IDENTITY"]
-                .iter()
-                .filter_map(std::env::var_os)
-                .find_map(|raw| {
-                    raw.to_str()
-                        .and_then(i0721_server::build_identity::parse_identity_token)
-                });
-            if git_visible && hand_off.is_none() {
-                let head = std::process::Command::new("git")
-                    .args(["rev-parse", "--short=7", "HEAD"])
-                    .output()
-                    .expect("git is available");
-                let expected = String::from_utf8(head.stdout)
-                    .unwrap()
-                    .trim()
-                    .to_lowercase();
-                assert!(
-                    hash.starts_with(&expected) || expected.starts_with(hash),
-                    "the stamped hash {hash} must be this checkout's HEAD {expected}"
-                );
-            }
-            if let Some(baked) = hand_off {
-                assert_eq!(
+            // WHICH source the identity came from is a BUILD-TIME fact,
+            // baked next to it: a hand-off the build took wins verbatim, and
+            // only a git-sourced identity must match THIS checkout's HEAD.
+            // (Deriving the expectation from the test process's env would be
+            // self-referential: under `cargo test` that env IS the build env,
+            // so a build that silently ignored the variable stayed green.)
+            let baked = i0721_server::build_identity::baked_hand_off();
+            match baked {
+                Some(hand_off) => assert_eq!(
                     Some(identity),
-                    Some(baked.as_str()),
+                    Some(hand_off),
                     "a valid hand-off WINS over git: the binary must carry it verbatim"
-                );
+                ),
+                None => {
+                    if git_visible {
+                        let head = std::process::Command::new("git")
+                            .args(["rev-parse", "--short=7", "HEAD"])
+                            .output()
+                            .expect("git is available");
+                        let expected = String::from_utf8(head.stdout)
+                            .unwrap()
+                            .trim()
+                            .to_lowercase();
+                        assert!(
+                            hash.starts_with(&expected) || expected.starts_with(hash),
+                            "a git-sourced identity must be this checkout's HEAD: {identity} vs {expected}"
+                        );
+                    }
+                }
             }
         }
         None => {

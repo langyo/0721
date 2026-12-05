@@ -225,8 +225,11 @@ docker compose up -d --build
 
 > 构建身份：容器内没有 `.git`，引擎行的 `<branch>:<hash7>` 只能经 `PANEL_BUILD_IDENTITY`
 > 构建参数烘进去（`publish.yml` 已传；本地 `docker compose up -d --build` 不传则
-> `/api/health` 的 `build_identity` 为 `null`，状态栏引擎行退化为裸版本号）。需要身份时：
-> `PANEL_BUILD_IDENTITY="$(git rev-parse --abbrev-ref HEAD):$(git rev-parse --short=7 HEAD)" docker compose up -d --build`。
+> `/api/health` 的 `build_identity` 为 `null`，状态栏引擎行退化为裸版本号）。
+> 值必须是真正的 `<branch>:<hash7>`：**不要**用 `git rev-parse --abbrev-ref HEAD` 手搓——
+> detached 检出（worktree 的常态）它会返回字面量 `HEAD`，而 `HEAD:<hash>` 是合法 token，
+> 会把错误的分支名零阻力地烘上线。用 `cargo run -p i0721-build-identity` 取与
+> `build.rs` 完全同一 ladder 的结果，或直接复用 `publish.yml` 产出的 `steps.identity.outputs.value`。
 
 > The compose variable is `I0721_JWT_SECRET` (compose interpolates it into
 > the container's `JWT_SECRET`). A bare `docker run` / systemd deployment
