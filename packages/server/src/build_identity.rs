@@ -249,6 +249,19 @@ mod tests {
             Some("feat:x:0a1b2c3"),
             "a malformed PANEL is skipped, not fatal"
         );
+        // MUT:panel-wins-over-the-alias — when BOTH are valid, PANEL wins.
+        // Panels and engines must never disagree about which variable carries
+        // the identity, and this is the case that says so; without it the key
+        // ORDER was unpinned (swapping the two names passed every gate).
+        assert_eq!(
+            super::hand_off(vars(&[
+                ("PANEL_BUILD_IDENTITY", "master:c0736c3"),
+                ("I0721_BUILD_IDENTITY", "feat:x:0a1b2c3"),
+            ]))
+            .as_deref(),
+            Some("master:c0736c3"),
+            "PANEL wins over the server-local alias when both parse"
+        );
         assert_eq!(
             super::hand_off(vars(&[("PANEL_BUILD_IDENTITY", "garbage")])),
             None,
