@@ -196,6 +196,16 @@ mod tests {
             parse_identity_token("release:stable:c0736c3").as_deref(),
             Some("release:stable:c0736c3")
         );
+        // MUT:separator-canonicalized — doubled separators collapse to one
+        // (a hand-off with `::` must bake canonically, never verbatim).
+        assert_eq!(
+            parse_identity_token("release:stable::c0736c3").as_deref(),
+            Some("release:stable:c0736c3")
+        );
+        assert_eq!(
+            parse_identity_token("master:::c0736c3").as_deref(),
+            Some("master:c0736c3")
+        );
     }
 
     // MUT:hand-off-ladder — PANEL wins when valid; a set-but-malformed PANEL
@@ -233,6 +243,140 @@ mod tests {
             None,
             "the Dockerfile's empty default is not an identity"
         );
+    }
+
+    // ── The git ladder, driven through REAL repositories ──────────────────
+    // Parity pins the two copies equal; these pin the BEHAVIOUR. Text parity
+    // alone let three mutations through (reviewer-proven): a detached tip
+    // ahead of its branch labelled with that branch's name, `remotes/origin/`
+    // leaking into the row, and a doubled separator baking verbatim.
+
+    /// Build a throwaway repository and return its path. `setup` receives
+    /// the path and drives git itself.
+    fn repo(setup: impl FnOnce(&std::path::Path)) -> std::path::PathBuf {
+        use std::process::Command;
+        let dir = std::env::temp_dir().join(format!(
+            "i0721-id-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let run = |args: &[&str]| {
+            let out = Command::new("git")
+                .args(args)
+                .current_dir(&dir)
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "git {args:?}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        };
+        run(&["init", "-q", "-b", "master"]);
+        run(&[
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "one",
+        ]);
+        run(&[
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "two",
+        ]);
+        // Detach at once: a checked-out branch refuses `branch -f` / `-D`,
+        // and every ladder case below wants a detached HEAD anyway.
+        run(&["checkout", "-q", "--detach"]);
+        setup(&dir);
+        dir
+    }
+
+    fn git_at(dir: &std::path::Path, args: &[&str]) -> String {
+        let out = std::process::Command::new("git")
+            .args(args)
+            .current_dir(dir)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "git {args:?}");
+        String::from_utf8_lossy(&out.stdout).trim().to_owned()
+    }
+
+    // MUT:detached-tip-must-match — a detached HEAD is labelled with the
+    // default branch's name ONLY when it IS that branch's tip; a tip that is
+    // merely CONTAINED in the branch (an unpushed commit) is `detached`.
+    #[test]
+    fn a_detached_tip_ahead_of_the_branch_is_detached_not_mislabelled() {
+        let dir = repo(|_| {});
+        let two = git_at(&dir, &["rev-parse", "HEAD"]);
+        // Move the local branch one commit BEHIND the (already detached) HEAD.
+        let one = git_at(&dir, &["rev-parse", "HEAD~1"]);
+        git_at(&dir, &["branch", "-f", "master", &one]);
+        let short = two[..7].to_owned();
+        assert_eq!(
+            super::git_identity(&dir).as_deref(),
+            Some(format!("detached:{short}").as_str()),
+            "HEAD is not master's tip, so master's name must NOT be claimed"
+        );
+        // And the honest positive: detach AT the branch tip → the branch's name.
+        git_at(&dir, &["checkout", "-q", "--detach", &one]);
+        let short = one[..7].to_owned();
+        assert_eq!(
+            super::git_identity(&dir).as_deref(),
+            Some(format!("master:{short}").as_str())
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // MUT:origin-prefix-stripped — `name-rev` may answer `remotes/origin/x`;
+    // the row must carry the bare branch, like the panel's vite ladder.
+    // Reachable only when the tip-match loop does NOT resolve: `origin/HEAD`
+    // names a branch whose tip is NOT HEAD, the local branch is gone, and
+    // `name-rev` finds HEAD under a DIFFERENT remote-tracking ref.
+    #[test]
+    fn a_name_rev_answer_loses_its_remotes_origin_prefix() {
+        let dir = repo(|dir| {
+            let head = git_at(dir, &["rev-parse", "HEAD"]);
+            git_at(dir, &["update-ref", "refs/remotes/origin/master", &head]);
+            // A second remote branch, one commit back, is what origin/HEAD names —
+            // so the tip-match loop looks for `dev`, misses, and falls through.
+            git_at(dir, &["update-ref", "refs/remotes/origin/dev", "HEAD~1"]);
+            git_at(
+                dir,
+                &[
+                    "symbolic-ref",
+                    "refs/remotes/origin/HEAD",
+                    "refs/remotes/origin/dev",
+                ],
+            );
+            git_at(dir, &["branch", "-q", "-D", "master"]);
+        });
+        let head = git_at(&dir, &["rev-parse", "HEAD"]);
+        let short = head[..7].to_owned();
+        // The precondition that makes this case load-bearing: name-rev itself
+        // answers with the prefix the ladder must strip.
+        let raw = git_at(
+            &dir,
+            &["name-rev", "--name-only", "--exclude=refs/tags/*", "HEAD"],
+        );
+        assert_eq!(raw, "remotes/origin/master", "fixture must reach name-rev");
+        let got = super::git_identity(&dir).expect("a repository yields an identity");
+        assert_eq!(got, format!("master:{short}"), "the prefix is stripped");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     // MUT:identity-shape-refuse — every malformed shape falls through to
