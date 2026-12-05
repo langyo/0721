@@ -288,6 +288,56 @@ async fn health_is_ok_and_reports_the_settings_source() {
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(json["status"], "ok");
     assert_eq!(json["config_source"], "default");
+    // MUT:health-build-identity — the engine row must carry the SAME
+    // `<branch>:<hash7>` identity the panel bakes at vite time, so the two
+    // rows of the status bar are distinguishable the same way. The defect
+    // this pins: the stamp was dropped and the bar printed a bare `0.4.0`.
+    //
+    // `build.rs` reads git, so the answer depends on whether THIS process can
+    // see the repository: a normal checkout always stamps; the verification
+    // sandbox mounts the worktree WITHOUT its host-side `gitdir`, so git
+    // legitimately fails there and the field is null. Both are honest — but
+    // a null with a reachable repository means the stamp was dropped.
+    let git_visible = std::process::Command::new("git")
+        .args(["rev-parse", "--short=7", "HEAD"])
+        .output()
+        .is_ok_and(|out| out.status.success());
+    match json["build_identity"].as_str() {
+        Some(identity) => {
+            let (branch, hash) = identity.rsplit_once(':').expect("branch:hash");
+            assert!(!branch.is_empty(), "{identity}");
+            assert!(
+                (7..=40).contains(&hash.len()) && hash.bytes().all(|b| b.is_ascii_hexdigit()),
+                "a stamped identity is a real `<branch>:<hash7..40>`: {identity}"
+            );
+            assert_eq!(
+                hash,
+                hash.to_lowercase(),
+                "the hash is lowercase: {identity}"
+            );
+            if git_visible {
+                let head = std::process::Command::new("git")
+                    .args(["rev-parse", "--short=7", "HEAD"])
+                    .output()
+                    .expect("git is available");
+                let expected = String::from_utf8(head.stdout)
+                    .unwrap()
+                    .trim()
+                    .to_lowercase();
+                assert!(
+                    hash.starts_with(&expected) || expected.starts_with(hash),
+                    "the stamped hash {hash} must be this checkout's HEAD {expected}"
+                );
+            }
+        }
+        None => {
+            assert!(json["build_identity"].is_null(), "{json}");
+            assert!(
+                !git_visible,
+                "the repository IS reachable, so a null identity means build.rs dropped the stamp"
+            );
+        }
+    }
 }
 
 #[tokio::test]

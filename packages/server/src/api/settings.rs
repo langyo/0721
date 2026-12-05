@@ -42,6 +42,13 @@ pub struct HealthReport {
     pub status: &'static str,
     /// Service version.
     pub version: &'static str,
+    /// The engine's build identity, `<branch>:<hash7>` — the same shape the
+    /// panel footer bakes at vite time, so the two rows of the status bar
+    /// are distinguishable the same way. `None` when the binary carries no
+    /// identity (a build with no git metadata and no `I0721_BUILD_IDENTITY`
+    /// hand-off); the footer then degrades to the bare version rather than
+    /// inventing a branch name. Stamped by `build.rs`.
+    pub build_identity: Option<&'static str>,
     /// Where the site configuration came from in the last read:
     /// `settings` (a valid stored row), `default` (absent or corrupt —
     /// the documented fallback) or `unreadable` (the store itself
@@ -54,6 +61,15 @@ pub struct HealthReport {
     /// FAILURE is `unreadable`, never `absent` — the truth, not a
     /// fallback (R-P/HealthReport).
     pub settings: Vec<SettingHealth>,
+}
+
+/// The stamped identity, or `None` when `build.rs` found nothing (an empty
+/// env is how "no identity" rides `cargo:rustc-env`).
+fn build_identity() -> Option<&'static str> {
+    match env!("I0721_BUILD_IDENTITY") {
+        "" => None,
+        identity => Some(identity),
+    }
 }
 
 /// Read the site configuration: the stored row when present and valid,
@@ -119,6 +135,7 @@ pub async fn health(State(state): State<AppState>) -> Json<HealthReport> {
     Json(HealthReport {
         status: "ok",
         version: env!("CARGO_PKG_VERSION"),
+        build_identity: build_identity(),
         config_source,
         buckets: state.registry.health(),
         settings,

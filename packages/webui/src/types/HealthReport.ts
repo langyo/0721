@@ -15,6 +15,15 @@ status: string,
  */
 version: string, 
 /**
+ * The engine's build identity, `<branch>:<hash7>` — the same shape the
+ * panel footer bakes at vite time, so the two rows of the status bar
+ * are distinguishable the same way. `None` when the binary carries no
+ * identity (a build with no git metadata and no `I0721_BUILD_IDENTITY`
+ * hand-off); the footer then degrades to the bare version rather than
+ * inventing a branch name. Stamped by `build.rs`.
+ */
+build_identity: string | null, 
+/**
  * Where the site configuration came from in the last read:
  * `settings` (a valid stored row), `default` (absent or corrupt —
  * the documented fallback) or `unreadable` (the store itself
