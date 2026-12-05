@@ -74,6 +74,17 @@ describe("identityFromEnv", () => {
     expect(identityFromEnv({ PANEL_BUILD_IDENTITY: "master:XYZ" })).toBeUndefined();
     expect(identityFromEnv({ PANEL_BUILD_IDENTITY: "   " })).toBeUndefined();
     expect(identityFromEnv({})).toBeUndefined();
+    // MUT:priority-matches-the-server — when BOTH are set the hand-off wins,
+    // exactly as the server's ladder does (`packages/server/src/build_identity.rs`).
+    // The panel currently never sees the alias, so a flipped priority here is
+    // unreachable today — which is precisely why it needed a vector: the two
+    // sides must not disagree the moment the alias reaches a build env.
+    expect(
+      identityFromEnv({
+        PANEL_BUILD_IDENTITY: "master:deadbee",
+        I0721_BUILD_IDENTITY: "feat:x:0a1b2c3",
+      }),
+    ).toBe("master:deadbee");
   });
 });
 
