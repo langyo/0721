@@ -23,8 +23,12 @@ import { resolve } from "path";
  *  itself contain colons (the split is on the LAST one). */
 export function parseIdentityToken(raw: string): string | undefined {
   const token = raw.trim();
+  // No separator → nothing to split (the server's `rfind(':')?`). An empty
+  // branch is refused below, which is the ONLY guard a `:hash` input needs:
+  // a `splitAt <= 0` check here was unreachable (`slice(0,0)` is always
+  // empty) and only shadowed the real one.
   const splitAt = token.lastIndexOf(":");
-  if (splitAt <= 0) return undefined;
+  if (splitAt === -1) return undefined;
   // EXACTLY the server parser's rule (`packages/server/src/build_identity.rs`):
   // strip TRAILING COLONS and nothing else. Both rows of the status bar read
   // the SAME hand-off, so the two parsers must agree on every input — an
