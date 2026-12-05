@@ -114,14 +114,14 @@ reqwest = { version = "^0.12", default-features = false, features = ["json", "ru
 #   redirects, bounded timeout, status-only errors). Unpublished family
 #   member: git master (Cargo.lock pins the rev), the same shape the
 #   workspace's plana/plana-rpc-server pins already use.
-kirino = { version = "^0.9", features = ["auth-oauth"] }
+kirino = { version = "^0.12", features = ["auth-oauth"] }
 # kirino's protocol traits are declared over `anyhow::Result`, so a host that
 # implements one (the login-attempt store, the transport seam) speaks it.
 anyhow = "^1"
 # The attempt store's clock: kirino's `LoginAttempt` deadlines are
 # `chrono::DateTime<Utc>`.
 chrono = { version = "^0.4", features = ["serde", "clock"] }
-plana-identity-relay = { git = "https://github.com/celestia-island/plana", version = "^0.8" }
+plana-identity-relay = { git = "https://github.com/celestia-island/plana", version = "^0.10" }
 
 # Dev-only: the WS-frame integration tests (the family's own dev lane).
 tokio-tungstenite = "^0.30"
@@ -138,7 +138,7 @@ tokio-tungstenite = "^0.30"
 # ships, pin the family git master (Cargo.lock pins the rev) and flip
 # back to crates.io declarations when the pair publishes.
 plana-rpc-server = { git = "https://github.com/celestia-island/plana", branch = "master", version = "0.2" }
-plana = { git = "https://github.com/celestia-island/plana", branch = "master", version = "0.8" }
+plana = { git = "https://github.com/celestia-island/plana", branch = "master", version = "^0.10", features = ["rpc-server"] }
 
 # The family error landing's server half: a failed browser NAVIGATION
 # (an OAuth callback whose exchange failed, a revoked share link, a 502
@@ -146,7 +146,10 @@ plana = { git = "https://github.com/celestia-island/plana", branch = "master", v
 # `hk-server-error` data island, which hikari's `createErrorReporting`
 # turns into HkErrorLanding. Unpublished family member: git master
 # (Cargo.lock pins the rev), the same shape as the plana pins above.
-plana-error-landing = { git = "https://github.com/celestia-island/plana", branch = "master", version = "^0.8" }
+plana-error-landing = { git = "https://github.com/celestia-island/plana", branch = "master", version = "^0.10" }
+# The self-geo facility's configuration store (`/geo/self`'s gate reads
+# `plana_config::deployment`): same git line, the config crate's own schema.
+plana-config = { git = "https://github.com/celestia-island/plana", branch = "master", version = "^0.9" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

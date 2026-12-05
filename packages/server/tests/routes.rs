@@ -2596,6 +2596,40 @@ async fn oauth_sign_in_drops_a_return_address_that_leaves_the_origin() {
     }
 }
 
+/// `/geo/self` is mounted but DEFAULT-CLOSED: without a plana deployment
+/// store the route answers its readable 404 (origin header present, no
+/// body), not axum's route-miss 404 — that distinction is what tells a
+/// frontend "the deployment left this off" apart from "the path is wrong".
+/// MUT:geo-self-route-removed — dropping the router merge turns this red
+/// (axum's route-miss 404 carries no origin header).
+#[tokio::test]
+async fn geo_self_route_is_mounted_and_closed_by_default() {
+    let (state, _stub, _base, _admin) = oauth_test_state_with_stub().await;
+    let response = app(&state)
+        .oneshot(
+            Request::builder()
+                .uri("/geo/self")
+                .header(header::HOST, "res.test")
+                .header("x-forwarded-for", "203.0.113.7")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    assert_eq!(
+        response
+            .headers()
+            .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+            .expect("readable 404"),
+        "*"
+    );
+    let body = axum::body::to_bytes(response.into_body(), 1024)
+        .await
+        .unwrap();
+    assert!(body.is_empty(), "closed 404 must be empty: {body:?}");
+}
+
 /// The query shapes a real link can take beyond one clean value. None of
 /// them is an error (the start route gained a query reader, and a request
 /// that used to work must not start failing), and none of them lands the
@@ -2633,8 +2667,8 @@ async fn oauth_return_address_in_awkward_query_shapes() {
         ),
         (
             "?return_to=%2Fcaf%C3%A9",
-            "/café",
-            "a non-ASCII path is same-origin like any other and is carried as given",
+            "/caf%C3%A9",
+            "a non-ASCII path is same-origin like any other and is carried percent-encoded — http 1.6 header values are visible-ASCII only, and the browser decodes it back to /café",
         ),
     ];
     for (query, expected, why) in cases {

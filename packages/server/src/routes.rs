@@ -55,7 +55,12 @@ pub fn app(state: AppState) -> Router {
     //   * the publication lane carries its own, larger cap (`api::dist_router`).
     // A router-wide `RequestBodyLimitLayer` would clamp every artifact to the
     // image limit, which is exactly the defect this split removes.
-    router(state).layer(CompressionLayer::new().compress_when(SizeAbove::new(1024)))
+    router(state)
+        // The plana self-geo facility (`/geo/self`): default-closed, the
+        // plana deployment store decides. Same-origin for this webui's own
+        // theme clock; CORS `*` for the family's other hikari surfaces.
+        .merge(plana::rpc_server::geo::router())
+        .layer(CompressionLayer::new().compress_when(SizeAbove::new(1024)))
 }
 
 /// The route tree alone.

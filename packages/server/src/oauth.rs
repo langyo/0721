@@ -1063,9 +1063,26 @@ fn safe_return_to(raw: Option<&str>) -> Option<String> {
 /// checked when the attempt was parked: whatever reaches `Location` does so
 /// on the strength of this call alone. Kirino hands `return_to` back exactly
 /// as the host stored it ("validated by the host beforehand" — by us).
+///
+/// The address is percent-encoded on the way out: `http` 1.6 (pulled in with
+/// kirino 0.12) refuses non-ASCII bytes in a header value, so an address
+/// like `/café` would otherwise turn the redirect into an empty-body 500.
+/// Percent-encoding is what a `Location` is supposed to carry anyway — the
+/// browser decodes it back to the readable path.
 #[must_use]
 fn landing(return_to: Option<&str>) -> String {
-    safe_return_to(return_to).unwrap_or_else(|| OAUTH_LANDING.to_owned())
+    safe_return_to(return_to)
+        .map(|path| {
+            let mut out = String::with_capacity(path.len());
+            for byte in path.as_bytes() {
+                match byte {
+                    0x21..=0x7E => out.push(*byte as char),
+                    other => out.push_str(&format!("%{other:02X}")),
+                }
+            }
+            out
+        })
+        .unwrap_or_else(|| OAUTH_LANDING.to_owned())
 }
 
 /// `GET /api/auth/oauth/{provider}` — the redirect entry.
