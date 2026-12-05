@@ -1065,10 +1065,11 @@ fn safe_return_to(raw: Option<&str>) -> Option<String> {
 /// as the host stored it ("validated by the host beforehand" — by us).
 ///
 /// The address is percent-encoded on the way out: `http` 1.6 (pulled in with
-/// kirino 0.12) refuses non-ASCII bytes in a header value, so an address
-/// like `/café` would otherwise turn the redirect into an empty-body 500.
-/// Percent-encoding is what a `Location` is supposed to carry anyway — the
-/// browser decodes it back to the readable path.
+/// kirino 0.12) header values are visible-ASCII-only (`from_str` rejects
+/// obs-text — `from_str("/café")` is `Err(InvalidHeaderValue)`), so an
+/// address like `/café` would otherwise turn the redirect into an
+/// empty-body 500. Percent-encoding is what a `Location` is supposed to
+/// carry anyway — the browser decodes it back to the readable path.
 #[must_use]
 fn landing(return_to: Option<&str>) -> String {
     safe_return_to(return_to)
@@ -2093,5 +2094,20 @@ mod tests {
         assert!(cache.get("https://broken").is_some()); // cached failure
         let cache2 = DiscoveryCache::new();
         assert!(cache2.get("https://never-seen").is_none()); // absent
+    }
+
+    #[test]
+    fn landing_encodes_non_ascii_for_the_header_value() {
+        // MUT:landing-encode-removed — reverting landing() to the raw
+        // safe_return_to result keeps this assertion red: http 1.6 header
+        // values are visible-ASCII-only, and the raw /café would 500 the
+        // redirect (review-verified mutation).
+        assert_eq!(landing(Some("/café")), "/caf%C3%A9");
+        // ASCII passes through byte-for-byte (no double-encoding of %).
+        assert_eq!(landing(Some("/a/b?x=1#y")), "/a/b?x=1#y");
+        assert_eq!(landing(Some("/100%zz")), "/100%zz");
+        // The SPA root fallback is untouched.
+        assert_eq!(landing(None), OAUTH_LANDING);
+        assert_eq!(landing(Some("not a path")), OAUTH_LANDING);
     }
 }

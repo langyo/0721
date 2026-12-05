@@ -131,12 +131,11 @@ tokio-tungstenite = "^0.30"
 # that whitelist itself carries no version segment).
 # `plana` itself carries the JSON-RPC wire types the handlers speak.
 #
-# REGISTRY FALLBACK (the lacrymira pattern): the published
-# plana-rpc-server 0.2.0 depends on plana ^0.3 — a stale line against
-# the family's current plana 0.8 (family-versions correctly refuses the
-# mismatch), and no 0.8-paired rpc-server release exists yet. Until it
-# ships, pin the family git master (Cargo.lock pins the rev) and flip
-# back to crates.io declarations when the pair publishes.
+# REGISTRY FALLBACK (the lacrymira pattern): the published pair
+# (plana-rpc-server 0.2.0 / plana 0.3-era) is stale against the family's
+# current plana 0.10 lines, so the git master line stays the source (the
+# lock pins the rev); flip back to crates.io declarations when a
+# 0.10-paired rpc-server publishes.
 plana-rpc-server = { git = "https://github.com/celestia-island/plana", branch = "master", version = "0.2" }
 plana = { git = "https://github.com/celestia-island/plana", branch = "master", version = "^0.10", features = ["rpc-server"] }
 
