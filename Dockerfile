@@ -50,6 +50,14 @@ FROM ${RUST_IMAGE} AS stage-build
 RUN apt update && apt install -y --no-install-recommends clang \
     && rm -rf /var/lib/apt/lists/*
 
+# The SAME hand-off name the webui stage reads, re-declared HERE: a Docker
+# ARG is stage-local, so the one in `stage-webui` never reaches this stage.
+# `build.rs` bakes it into `/api/health` so the engine row of the status bar
+# carries the identity the panel row already shows — without it the shipped
+# container answers `build_identity: null` (no `.git` in this stage).
+ARG PANEL_BUILD_IDENTITY=""
+ENV PANEL_BUILD_IDENTITY=${PANEL_BUILD_IDENTITY}
+
 WORKDIR /build
 COPY Cargo.toml Cargo.lock ./
 COPY packages ./packages

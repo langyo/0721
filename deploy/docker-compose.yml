@@ -30,6 +30,12 @@ services:
     build:
       context: ..
       dockerfile: Dockerfile
+      args:
+        # The engine's build identity (`<branch>:<hash7>`), baked into
+        # /api/health so the status bar's engine row matches the panel row.
+        # Empty = the binary carries no identity (the documented degradation);
+        # a release build MUST pass it, or two builds are indistinguishable.
+        PANEL_BUILD_IDENTITY: ${PANEL_BUILD_IDENTITY:-}
     restart: unless-stopped
     # Loopback publishing: a reverse proxy (or an frp tunnel) fronts this
     # in production; nothing is exposed beyond the host itself.

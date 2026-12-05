@@ -24,17 +24,37 @@ describe("parseIdentityToken", () => {
     expect(parseIdentityToken("master:deadbee")).toBe("master:deadbee");
     expect(parseIdentityToken("  master:deadbee\n")).toBe("master:deadbee");
     expect(parseIdentityToken("feature-x:0123abc")).toBe("feature-x:0123abc");
+    // MUT:floor-pinned-from-both-sides — 7 hex is the floor's ACCEPT edge
+    // (the reject table carries `c0736c`, one below). The OTHER 7-hex accept
+    // vectors (`deadbee`, `0123abc`) also redden a floor of 8; this row is
+    // the INTENTIONAL boundary marker beside its reject twin, so the floor
+    // is pinned by design rather than by coincidence of vector lengths.
+    expect(parseIdentityToken("master:c0736c3")).toBe("master:c0736c3");
   });
 
   it("normalises the benign shapes", () => {
     // A trailing colon on the branch and an uppercase hash both collapse.
     expect(parseIdentityToken("master::deadbee")).toBe("master:deadbee");
+    // MUT:agrees-with-the-server-parser — the engine row reads the same
+    // hand-off through the Rust parser, which strips TRAILING COLONS and
+    // nothing else. These vectors are the differential set: every value here
+    // is what the Rust parser answers too (its test carries the same rows).
+    // A `.trim()` added on either side alone would print two different
+    // branch names for one build.
+    expect(parseIdentityToken("foo :0123456")).toBe("foo :0123456");
+    expect(parseIdentityToken("a b :c0736c3")).toBe("a b :c0736c3");
+    expect(parseIdentityToken(":: :0123456")).toBe(":: :0123456");
   });
 
   it("rejects anything that is not <branch>:<7..40 lowercase hex>", () => {
     const rejected = [
       "master:XYZ", // not hex
       "master:abc", // too short
+      // MUT:floor-pinned-at-7 — one BELOW the floor: the server parser's
+      // `refuses_every_malformed_shape…` carries this same row (6 hex). A
+      // floor of 6 on either side alone would bake a 6-char identity on one
+      // row and fall through to git on the other.
+      "master:c0736c",
       "master:ABCDEF1", // uppercase
       "master:0123456789abcdef0123456789abcdef01234567a", // 41 chars, too long
       ":deadbee", // no branch

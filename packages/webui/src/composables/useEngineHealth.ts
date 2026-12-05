@@ -8,11 +8,28 @@ import { onMounted, onUnmounted, ref, type Ref } from "vue";
 export type { EngineHealth };
 
 /** The `/api/health` response — OUR wire shape (the ts-rs HealthReport
- *  contract: status/version/config_source). */
-interface HealthResponse {
+ *  contract: status/version/build_identity/config_source). */
+export interface HealthResponse {
   status: string;
   version: string;
+  /** `<branch>:<hash7>` when the binary carries one, absent otherwise. */
+  build_identity?: string | null;
   config_source: string;
+}
+
+/**
+ * Map `/api/health` onto the status bar's engine subset. Pure, so the row's
+ * contract is unit-testable without a transport: the build identity rides the
+ * `engineBuildHash` slot (the family's `<version line> + <build stamp>` pair,
+ * merged by `hkMergeVersionDisplay`), and an absent identity degrades to the
+ * bare version instead of inventing a branch.
+ */
+export function engineHealthFromReport(body: HealthResponse): EngineHealth {
+  return {
+    engineVersion: body.version || null,
+    engineBuildHash: body.build_identity || null,
+    network: null,
+  };
 }
 
 /** Visibility-aware refresh cadence (hikari's interval bus parks while
@@ -44,11 +61,7 @@ export function useEngineHealth(): {
       const resp = await fetch("/api/health", { method: "GET" });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const body = (await resp.json()) as HealthResponse;
-      health.value = {
-        engineVersion: body.version || null,
-        engineBuildHash: null,
-        network: null,
-      };
+      health.value = engineHealthFromReport(body);
     } catch (e) {
       error.value = e instanceof Error ? e.message : String(e);
     } finally {

@@ -25,11 +25,16 @@ export function parseIdentityToken(raw: string): string | undefined {
   const token = raw.trim();
   const splitAt = token.lastIndexOf(":");
   if (splitAt <= 0) return undefined;
+  // EXACTLY the server parser's rule (`packages/server/src/build_identity.rs`):
+  // strip TRAILING COLONS and nothing else. Both rows of the status bar read
+  // the SAME hand-off, so the two parsers must agree on every input — an
+  // extra `.trim()` here made `foo :<hash>` print `foo:` on the panel and
+  // `foo :` on the engine, two branch names for one build. Edge whitespace
+  // in a branch is not a real ref shape; the point is AGREEMENT, not tidiness.
   const branch = token.slice(0, splitAt).replace(/:+$/, "");
   const hash = token.slice(splitAt + 1);
   if (branch === "") return undefined;
   if (!/^[0-9a-f]{7,40}$/.test(hash)) return undefined;
-  if (hash !== hash.toLowerCase()) return undefined;
   return `${branch}:${hash.toLowerCase()}`;
 }
 
