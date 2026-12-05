@@ -315,7 +315,19 @@ async fn health_is_ok_and_reports_the_settings_source() {
                 hash.to_lowercase(),
                 "the hash is lowercase: {identity}"
             );
-            if git_visible {
+            // WHEN the identity came from git it must be THIS checkout's HEAD.
+            // A hand-off (`PANEL_BUILD_IDENTITY` / `I0721_BUILD_IDENTITY`,
+            // what the release pipeline and the compose files pass) is an
+            // explicit override and may name any commit — so only assert
+            // HEAD when no hand-off was baked for this build.
+            let hand_off = ["PANEL_BUILD_IDENTITY", "I0721_BUILD_IDENTITY"]
+                .iter()
+                .filter_map(std::env::var_os)
+                .find_map(|raw| {
+                    raw.to_str()
+                        .and_then(i0721_server::build_identity::parse_identity_token)
+                });
+            if git_visible && hand_off.is_none() {
                 let head = std::process::Command::new("git")
                     .args(["rev-parse", "--short=7", "HEAD"])
                     .output()
@@ -327,6 +339,13 @@ async fn health_is_ok_and_reports_the_settings_source() {
                 assert!(
                     hash.starts_with(&expected) || expected.starts_with(hash),
                     "the stamped hash {hash} must be this checkout's HEAD {expected}"
+                );
+            }
+            if let Some(baked) = hand_off {
+                assert_eq!(
+                    Some(identity),
+                    Some(baked.as_str()),
+                    "a valid hand-off WINS over git: the binary must carry it verbatim"
                 );
             }
         }

@@ -223,6 +223,11 @@ EOF
 docker compose up -d --build
 ```
 
+> 构建身份：容器内没有 `.git`，引擎行的 `<branch>:<hash7>` 只能经 `PANEL_BUILD_IDENTITY`
+> 构建参数烘进去（`publish.yml` 已传；本地 `docker compose up -d --build` 不传则
+> `/api/health` 的 `build_identity` 为 `null`，状态栏引擎行退化为裸版本号）。需要身份时：
+> `PANEL_BUILD_IDENTITY="$(git rev-parse --abbrev-ref HEAD):$(git rev-parse --short=7 HEAD)" docker compose up -d --build`。
+
 > The compose variable is `I0721_JWT_SECRET` (compose interpolates it into
 > the container's `JWT_SECRET`). A bare `docker run` / systemd deployment
 > sets `JWT_SECRET` directly — see the table below.
