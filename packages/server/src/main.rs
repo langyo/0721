@@ -26,6 +26,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
+    // The plana facility's own deployment store (`PLANA_CONFIG`): the
+    // `/geo/self` gate reads it. Absent or unreadable file = the endpoint
+    // stays closed (its own 404 semantics) — a warning, never an abort:
+    // this store is additive infrastructure, unlike i0721's own config.
+    match plana_config::deployment::load_merged(vec![]) {
+        Ok(store) => {
+            let _ = plana_config::deployment::install(store);
+            // eprintln, not tracing::: the subscriber init happens further
+            // down (after the config load), so a tracing event here would
+            // be silently dropped — and "why is /geo/self closed" is
+            // exactly what an operator needs to see (review R10-S1).
+            eprintln!("plana deployment store installed");
+        }
+        Err(error) => {
+            eprintln!("plana deployment store not loaded ({error}); /geo/self stays disabled");
+        }
+    }
+
     let mut config = Config::from_env()?;
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::new(&config.log_filter))
