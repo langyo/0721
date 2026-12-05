@@ -63,15 +63,6 @@ pub struct HealthReport {
     pub settings: Vec<SettingHealth>,
 }
 
-/// The stamped identity, or `None` when `build.rs` found nothing (an empty
-/// env is how "no identity" rides `cargo:rustc-env`).
-fn build_identity() -> Option<&'static str> {
-    match env!("I0721_BUILD_IDENTITY") {
-        "" => None,
-        identity => Some(identity),
-    }
-}
-
 /// Read the site configuration: the stored row when present and valid,
 /// the seed defaults otherwise (with a log line — a missing or corrupt
 /// row never takes the service down; `GET /api/health` exposes it).
@@ -135,7 +126,7 @@ pub async fn health(State(state): State<AppState>) -> Json<HealthReport> {
     Json(HealthReport {
         status: "ok",
         version: env!("CARGO_PKG_VERSION"),
-        build_identity: build_identity(),
+        build_identity: crate::build_identity::stamped_identity(),
         config_source,
         buckets: state.registry.health(),
         settings,

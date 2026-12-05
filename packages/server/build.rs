@@ -2,37 +2,20 @@
 //!
 //! The panel footer prints `<semver> <branch>:<hash7>` from a value vite bakes
 //! at build time (`packages/webui/src/lib/buildIdentity.ts`). The ENGINE row
-//! must carry the same shape, but the server has no vite: a Docker build has
-//! no `.git` either, so the ladder mirrors the panel's exactly —
-//! `I0721_BUILD_IDENTITY` (the container hand-off, validated) first, then
-//! git read from the tree, then nothing. "Nothing" is honest: `/api/health`
-//! then omits the field and the footer degrades to the bare version rather
-//! than inventing a branch name.
+//! must carry the same shape, but the server has no vite — and a Docker
+//! build has no `.git` either. So the ladder mirrors the panel's exactly:
+//! the container hand-off first, then git read from the tree, then nothing.
+//! "Nothing" is honest: `/api/health` omits the identity and the footer
+//! degrades to the bare version rather than inventing a branch name.
+//!
+//! The validator lives in `src/build_identity.rs` (not here): cargo never
+//! adds a test target for a build script, so a `#[cfg(test)]` in this file
+//! would compile and never run.
 //!
 //! Why not `CARGO_PKG_VERSION` alone: two builds of the same `0.4.0` are
 //! indistinguishable without the commit, which is the whole point of the row.
 
 use std::process::Command;
-use std::sync::LazyLock;
-
-/// `<branch>:<hash7..40>`, single colon, lowercase hex hash. The branch may
-/// itself contain colons (the split is on the LAST one) — the panel's rule.
-fn parse_identity_token(raw: &str) -> Option<String> {
-    let token = raw.trim();
-    let split_at = token.rfind(':')?;
-    let branch = token[..split_at].trim_end_matches(':');
-    let hash = &token[split_at + 1..];
-    if branch.is_empty() {
-        return None;
-    }
-    if !(7..=40).contains(&hash.len()) || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return None;
-    }
-    if hash != hash.to_lowercase() {
-        return None;
-    }
-    Some(format!("{branch}:{}", hash.to_lowercase()))
-}
 
 fn git(args: &[&str]) -> Option<String> {
     let out = Command::new("git").args(args).output().ok()?;
@@ -44,7 +27,7 @@ fn git(args: &[&str]) -> Option<String> {
 
 /// The git ladder, identical to the panel's: short hash, then the branch —
 /// or, when HEAD is detached, the default branch's name if HEAD is exactly
-/// its tip, else `name-rev` with `~N` depth stripped.
+/// its tip, else `name-rev` with `~N` / `^N` depth stripped.
 fn git_identity() -> Option<String> {
     let short = git(&["rev-parse", "--short=7", "HEAD"])?;
     if !(7..=40).contains(&short.len()) || !short.bytes().all(|b| b.is_ascii_hexdigit()) {
@@ -73,11 +56,6 @@ fn git_identity() -> Option<String> {
         branch =
             git(&["name-rev", "--name-only", "--exclude=refs/tags/*", "HEAD"]).unwrap_or_default();
         branch = branch
-            .trim_end_matches(|c: char| c.is_ascii_digit())
-            .trim_end_matches('~')
-            .to_owned();
-        // `~N` stripped above; `^N` too, and the origin prefix either way.
-        branch = branch
             .split('~')
             .next()
             .unwrap_or(&branch)
@@ -95,68 +73,67 @@ fn git_identity() -> Option<String> {
     Some(format!("{branch}:{commit}"))
 }
 
-/// The resolved identity: env hand-off, then git, then `None`. Cached so the
-/// `rerun-if-changed` advice and the stamped value come from ONE read.
-static IDENTITY: LazyLock<Option<String>> = LazyLock::new(|| {
-    if let Some(raw) = std::env::var_os("I0721_BUILD_IDENTITY") {
-        if let Some(parsed) = raw.to_str().and_then(parse_identity_token) {
-            return Some(parsed);
+/// The container hand-off. `PANEL_BUILD_IDENTITY` is the one name the whole
+/// pipeline already speaks (vite reads it, `publish.yml` passes it), so the
+/// engine and the panel can never disagree about which variable carries the
+/// identity. `I0721_BUILD_IDENTITY` stays as a server-local alias for
+/// hand-driven builds; a malformed value falls THROUGH to git, never bakes.
+fn hand_off() -> Option<String> {
+    for key in ["PANEL_BUILD_IDENTITY", "I0721_BUILD_IDENTITY"] {
+        if let Some(raw) = std::env::var_os(key) {
+            if let Some(parsed) = raw.to_str().and_then(i0721_build_identity_shim::parse) {
+                return Some(parsed);
+            }
         }
-        // A malformed hand-off falls THROUGH to git, never bakes a bogus identity.
     }
-    git_identity()
-});
+    None
+}
 
 fn main() {
-    println!("cargo:rerun-if-env-changed=I0721_BUILD_IDENTITY");
-    println!("cargo:rerun-if-changed=.git/HEAD");
+    for key in ["PANEL_BUILD_IDENTITY", "I0721_BUILD_IDENTITY"] {
+        println!("cargo:rerun-if-env-changed={key}");
+    }
+    // Watch the files that actually MOVE on a commit, by RESOLVED path: in a
+    // worktree `.git` is a file and the real `HEAD` lives under
+    // `.git/worktrees/<name>/HEAD`, so a bare `.git/HEAD` decorator would
+    // point at nothing (cargo silently skips a missing path). Both the
+    // resolved `HEAD` and the branch ref are watched:
+    //   * ATTACHED: a commit rewrites the ref `HEAD` points at, not `HEAD`;
+    //   * DETACHED: `symbolic-ref` is empty and the hash lives in `HEAD`.
+    if let Some(path) = git(&["rev-parse", "--git-path", "HEAD"]) {
+        println!("cargo:rerun-if-changed={path}");
+    }
     if let Some(reference) = git(&["symbolic-ref", "-q", "HEAD"]) {
-        // A commit rewrites the branch ref, not `.git/HEAD`: watch the file
-        // that actually moves so an incremental build never keeps a stale one.
         if let Some(path) = git(&["rev-parse", "--git-path", &reference]) {
             println!("cargo:rerun-if-changed={path}");
         }
     }
-    match IDENTITY.as_deref() {
+    let identity = hand_off().or_else(git_identity);
+    match identity.as_deref() {
         Some(identity) => println!("cargo:rustc-env=I0721_BUILD_IDENTITY={identity}"),
         None => println!("cargo:rustc-env=I0721_BUILD_IDENTITY="),
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::parse_identity_token;
-
-    #[test]
-    fn accepts_the_panel_shape_and_splits_on_the_last_colon() {
-        assert_eq!(
-            parse_identity_token("master:c0736c3").as_deref(),
-            Some("master:c0736c3")
-        );
-        // A 40-hex commit under a branch that itself contains a slash — a
-        // hand-written test vector, not a real commit.
-        let full = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d".to_ascii_lowercase();
-        assert_eq!(
-            parse_identity_token(&format!("feat/x:{full}")).as_deref(),
-            Some(full.as_str())
-        );
-    }
-
-    #[test]
-    fn refuses_every_malformed_shape_instead_of_baking_it() {
-        for bad in [
-            "",
-            "master",
-            ":c0736c3",
-            "master:",
-            "master:c0736",
-            "master:C0736C3",
-            "master:zzzzzzz",
-        ] {
-            assert!(
-                parse_identity_token(bad).is_none(),
-                "{bad:?} must not become an identity"
-            );
+/// A build script cannot link its own crate, so the parser is duplicated
+/// here byte-for-byte from `src/build_identity.rs` — which is where its
+/// tests live and run. `tests/build_identity_parity.rs` pins that the two
+/// copies agree, so they cannot drift.
+mod i0721_build_identity_shim {
+    pub fn parse(raw: &str) -> Option<String> {
+        let token = raw.trim();
+        let split_at = token.rfind(':')?;
+        let branch = token[..split_at].trim_end_matches(':');
+        let hash = &token[split_at + 1..];
+        if branch.is_empty() {
+            return None;
         }
+        if !(7..=40).contains(&hash.len()) || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        if hash != hash.to_lowercase() {
+            return None;
+        }
+        Some(format!("{branch}:{}", hash.to_lowercase()))
     }
 }
