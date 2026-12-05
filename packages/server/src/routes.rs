@@ -59,6 +59,16 @@ pub fn app(state: AppState) -> Router {
         // The plana self-geo facility (`/geo/self`): default-closed, the
         // plana deployment store decides. Same-origin for this webui's own
         // theme clock; CORS `*` for the family's other hikari surfaces.
+        //
+        // TRUST MODEL (declared divergence, ledger follow-up): the route
+        // resolves the visitor from the rightmost `X-Forwarded-For` entry
+        // with NO peer-trust gate — plana's audited display-only
+        // attribution semantics (`detect_network` reads the same way;
+        // authentication never reads it). A client can therefore choose its
+        // own sun-clock position, which is self-selection, not a security
+        // boundary. 0721's own auth lane keeps its trusted-proxy model
+        // (`effective_client_ip`); gating the geo route on trusted proxies
+        // is a plana follow-up slice.
         .merge(plana::rpc_server::geo::router())
         .layer(CompressionLayer::new().compress_when(SizeAbove::new(1024)))
 }

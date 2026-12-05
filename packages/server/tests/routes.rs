@@ -2600,8 +2600,9 @@ async fn oauth_sign_in_drops_a_return_address_that_leaves_the_origin() {
 /// store the route answers its readable 404 (origin header present, no
 /// body), not axum's route-miss 404 — that distinction is what tells a
 /// frontend "the deployment left this off" apart from "the path is wrong".
-/// MUT:geo-self-route-removed — dropping the router merge turns this red
-/// (axum's route-miss 404 carries no origin header).
+/// MUT:geo-self-route-removed — dropping the router merge turns this red:
+/// the router's SPA fallback answers the unknown path with 200 + HTML and
+/// no origin header (there is no route-miss 404 to compare against).
 #[tokio::test]
 async fn geo_self_route_is_mounted_and_closed_by_default() {
     let (state, _stub, _base, _admin) = oauth_test_state_with_stub().await;
