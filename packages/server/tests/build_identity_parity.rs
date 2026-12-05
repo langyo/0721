@@ -88,6 +88,12 @@ fn the_build_script_hand_off_is_the_library_hand_off() {
     );
 }
 
+// The attached arm's prefix strip has a LIB unit test
+// (`an_attached_branch_named_like_a_remote_ref_loses_the_prefix`); this file
+// pins only that the two copies agree, so a both-copies edit of that strip is
+// invisible HERE while the lib test reddens. Stated so a reviewer running
+// only this file does not read green as coverage.
+//
 // MUT:ladder-copies-agree — text parity here is DEFENCE IN DEPTH only: a
 // bug present in BOTH copies is invisible to it, which is why the ladder's
 // behaviour is additionally driven through real repositories in the lib.

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  gitIdentity,
   identityFromEnv,
   parseIdentityToken,
   resolveBuildIdentity,
@@ -90,13 +91,31 @@ describe("identityFromEnv", () => {
 
 describe("resolveBuildIdentity ladder", () => {
   it("prefers the env hand-off over git", () => {
-    // MUT:identity-env-precedes-git — swapping the ladder (git first) would
-    // make this root answer undefined instead of the env identity.
-    // A bogus root proves git was never consulted: the env arm won.
+    // MUT:identity-env-precedes-git — BOTH arms must be able to answer, or the
+    // order is untestable: with the bogus root below, `gitIdentity` returns
+    // undefined, so a git-first ladder would fall through to the env and
+    // answer the SAME value — green either way. The real-root case at the end
+    // is what actually pins the order.
     const prev = process.env.PANEL_BUILD_IDENTITY;
     process.env.PANEL_BUILD_IDENTITY = "master:deadbee";
     try {
       expect(resolveBuildIdentity("/nonexistent-repo-root")).toBe("master:deadbee");
+    } finally {
+      if (prev === undefined) delete process.env.PANEL_BUILD_IDENTITY;
+      else process.env.PANEL_BUILD_IDENTITY = prev;
+    }
+    // The discriminating case: a root that IS a repository, so `gitIdentity`
+    // answers. The env must still win — a git-first ladder would answer the
+    // repo's own identity here instead.
+    const liveRoot = process.cwd();
+    const fromGit = gitIdentity(liveRoot);
+    expect(fromGit, "fixture: the root must be a repository").toBeDefined();
+    expect(fromGit).not.toBe("master:deadbee");
+    process.env.PANEL_BUILD_IDENTITY = "master:deadbee";
+    try {
+      const resolved = resolveBuildIdentity(liveRoot);
+      expect(resolved, "the env hand-off WINS over a live git answer").toBe("master:deadbee");
+      expect(resolved).not.toBe(fromGit);
     } finally {
       if (prev === undefined) delete process.env.PANEL_BUILD_IDENTITY;
       else process.env.PANEL_BUILD_IDENTITY = prev;
