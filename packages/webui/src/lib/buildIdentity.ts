@@ -25,7 +25,12 @@ export function parseIdentityToken(raw: string): string | undefined {
   const token = raw.trim();
   const splitAt = token.lastIndexOf(":");
   if (splitAt <= 0) return undefined;
-  const branch = token.slice(0, splitAt).replace(/:+$/, "");
+  // The branch is trimmed the way the SERVER's parser trims it
+  // (`packages/server/src/build_identity.rs`): both rows of the status bar
+  // read the SAME hand-off, and a `foo :<hash>` must become `foo:<hash>` on
+  // both — a one-sided trim made the two rows print different branch names
+  // (the exact symptom this pair exists to prevent).
+  const branch = token.slice(0, splitAt).replace(/:+$/, "").trim();
   const hash = token.slice(splitAt + 1);
   if (branch === "") return undefined;
   if (!/^[0-9a-f]{7,40}$/.test(hash)) return undefined;

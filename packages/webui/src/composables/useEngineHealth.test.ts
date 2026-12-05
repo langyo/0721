@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 // this fixes: the row printed a bare `0.4.0` while the panel printed
 // `0.4.0 master:<hash>`) reddens the first case.
 
+import { hkMergeVersionDisplay } from "@celestia-island/hikari";
 import { engineHealthFromReport, type HealthResponse } from "./useEngineHealth";
 
 const report = (overrides: Partial<HealthResponse> = {}): HealthResponse => ({
@@ -40,6 +41,21 @@ describe("engineHealthFromReport", () => {
       expect(health.engineVersion).toBe("0.4.0");
       expect(health.engineBuildHash).toBeNull();
     }
+  });
+
+  it("renders the SAME row shape the panel row renders, through the family merge", () => {
+    // MUT:engine-row-merges-like-the-panel — the two rows of the status bar
+    // are merged by ONE rule (`hkMergeVersionDisplay`); the slot assertions
+    // above prove the mapping, this proves the RENDERED row. A slot swap
+    // that still handed both strings over would invert the token order here.
+    const health = engineHealthFromReport(
+      report({ build_identity: "master:c0736c3" }),
+    );
+    expect(hkMergeVersionDisplay(health.engineVersion!, health.engineBuildHash ?? undefined)).toBe(
+      "0.4.0 master:c0736c3",
+    );
+    const bare = engineHealthFromReport(report());
+    expect(hkMergeVersionDisplay(bare.engineVersion!, bare.engineBuildHash ?? undefined)).toBe("0.4.0");
   });
 
   it("never lets an empty string pose as an identity", () => {

@@ -29,6 +29,12 @@ describe("parseIdentityToken", () => {
   it("normalises the benign shapes", () => {
     // A trailing colon on the branch and an uppercase hash both collapse.
     expect(parseIdentityToken("master::deadbee")).toBe("master:deadbee");
+    // MUT:branch-trimmed-like-the-server — the engine row reads the same
+    // hand-off through the Rust parser, which trims the branch; a one-sided
+    // trim here made the two rows print different branch names.
+    expect(parseIdentityToken("foo :0123456")).toBe("foo:0123456");
+    // Only the EDGES are trimmed; a branch may carry internal spaces verbatim.
+    expect(parseIdentityToken("release : stable:0123456")).toBe("release : stable:0123456");
   });
 
   it("rejects anything that is not <branch>:<7..40 lowercase hex>", () => {
