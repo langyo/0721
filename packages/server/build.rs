@@ -147,10 +147,20 @@ fn main() {
     // build identity — never anything secret. `/api/health` exposes the
     // validated token alone; this raw copy is dead-code-eliminated from the
     // shipped binary (only the tests read it).
+    // The RAW value of the variable `hand_off` will actually ADOPT — the same
+    // first-that-PARSES rule, not merely the first that is set. Taking the
+    // first set variable made the two disagree exactly in the state the
+    // ladder's own doc comment blesses ("a malformed PANEL is skipped, not
+    // fatal"): PANEL=`garbage` + a valid alias baked `garbage` as the offer
+    // while adopting the alias, and the parity pin that compares them then
+    // reddened on correct code.
     let hand_off_offered = ["PANEL_BUILD_IDENTITY", "I0721_BUILD_IDENTITY"]
         .iter()
-        .find_map(std::env::var_os)
-        .and_then(|raw| raw.to_str().map(str::to_owned));
+        .filter_map(|key| std::env::var_os(key))
+        .find_map(|raw| {
+            let text = raw.to_str()?.to_owned();
+            parse_identity_token(&text).map(|_| text)
+        });
     let baked_hand_off =
         hand_off(|key| std::env::var_os(key).and_then(|v| v.to_str().map(str::to_owned)));
     let identity = baked_hand_off

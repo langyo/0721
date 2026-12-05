@@ -126,6 +126,32 @@ fn the_build_script_parser_is_the_library_parser() {
 // MUT:hand-off-wins — a `hand_off()` that returns None while a VALID value
 // was offered fails the first row; one that returns a hand-off but stamps
 // git's answer instead fails the identity equality.
+// The FIFTH state: PANEL set-but-malformed alongside a VALID alias. The
+// ladder blesses it ("a malformed PANEL is skipped, not fatal") by adopting
+// the alias — so the baked OFFER must be the alias's raw value, not the
+// malformed PANEL. Taking "the first SET variable" for the offer made the
+// two disagree and reddened this pin on CORRECT code (reviewer-proven).
+//
+// MUT:offered-is-the-adopted-value — `hand_off_offered` must select by the
+// same first-that-PARSES rule `hand_off` uses.
+#[test]
+fn the_offer_is_the_value_the_ladder_actually_adopted() {
+    use i0721_server::build_identity::{baked_hand_off, hand_off_offered, parse_identity_token};
+    // Whatever the build saw, the offer must be parseable — a malformed value
+    // is never the offer, because the ladder skips it.
+    if let Some(raw) = hand_off_offered() {
+        assert!(
+            parse_identity_token(raw).is_some(),
+            "the baked offer must be a value the ladder could adopt: {raw:?}"
+        );
+        assert_eq!(
+            parse_identity_token(raw).as_deref(),
+            baked_hand_off(),
+            "the offer and the adopted hand-off are the same value"
+        );
+    }
+}
+
 #[test]
 fn a_valid_offered_hand_off_is_taken_and_stamped() {
     use i0721_server::build_identity::{
