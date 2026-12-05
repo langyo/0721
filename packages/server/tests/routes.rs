@@ -282,6 +282,18 @@ async fn health_is_ok_and_reports_the_settings_source() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
+    // MUT:health-is-uncacheable — the report names the binary answering RIGHT
+    // NOW, so a shared proxy replaying it would show the wrong build behind a
+    // completed upgrade. The error paths already carried `no-store`; the 200
+    // path did not (reviewer-proven: no ETag, no Cache-Control).
+    assert_eq!(
+        response
+            .headers()
+            .get(axum::http::header::CACHE_CONTROL)
+            .and_then(|v| v.to_str().ok()),
+        Some("no-store"),
+        "a health report is never cacheable"
+    );
     let body = axum::body::to_bytes(response.into_body(), 4096)
         .await
         .unwrap();

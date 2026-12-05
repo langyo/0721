@@ -129,11 +129,13 @@ pub fn git_identity(root: &std::path::Path) -> Option<String> {
     Some(format!("{branch}:{commit}"))
 }
 
-/// The RAW hand-off value the environment offered when this binary was
-/// built (verbatim, before parsing), or `None` when no hand-off variable
-/// was set. Together with [`baked_hand_off`] this makes a build that
-/// IGNORED a set variable observable: when the offered value PARSES, it must
-/// have been taken; a malformed offer is legitimately refused.
+/// The hand-off the environment offered when this binary was built, in the
+/// SAME canonical form [`baked_hand_off`] uses (parsed, not the caller's raw
+/// text), or `None` when nothing usable was set. Together with
+/// [`baked_hand_off`] it makes a build that IGNORED a valid variable
+/// observable: an offer that exists must have been taken, and a malformed
+/// variable is legitimately refused. The raw input is deliberately NOT kept —
+/// a raw-vs-parsed distinction was unobservable from the tests.
 #[must_use]
 pub fn hand_off_offered() -> Option<&'static str> {
     match env!("I0721_BUILD_HAND_OFF_OFFERED") {

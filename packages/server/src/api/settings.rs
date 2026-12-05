@@ -6,7 +6,7 @@
 //! `settings` table and reads it per request — no restart.
 
 use axum::extract::State;
-use axum::response::Json;
+use axum::response::{IntoResponse, Json};
 use serde::Serialize;
 
 use i0721_proto::{default_site_config, SiteConfig, CONFIG_SETTING_KEY};
@@ -87,7 +87,7 @@ pub async fn site_config(state: &AppState) -> Result<SiteConfig, ApiError> {
 }
 
 /// `GET /api/health` (mounted at the app root, ayane-style).
-pub async fn health(State(state): State<AppState>) -> Json<HealthReport> {
+pub async fn health(State(state): State<AppState>) -> axum::response::Response {
     use i0721_store::SettingsState;
     // The P-10 four-state array: one row per executed settings key.
     let mut settings = Vec::with_capacity(HEALTH_SETTINGS_KEYS.len());
@@ -123,7 +123,12 @@ pub async fn health(State(state): State<AppState>) -> Json<HealthReport> {
             "unreadable"
         }
     };
-    Json(HealthReport {
+    // NEVER cacheable. This report IS the live state of this process — its
+    // `build_identity` names the binary answering right now — so a shared
+    // proxy replaying it would show the WRONG build behind a completed
+    // upgrade. The error paths already carry `no-store`; the 200 path was the
+    // exception (reviewer-proven: no ETag, no Cache-Control).
+    let mut response = Json(HealthReport {
         status: "ok",
         version: env!("CARGO_PKG_VERSION"),
         build_identity: crate::build_identity::stamped_identity(),
@@ -131,4 +136,10 @@ pub async fn health(State(state): State<AppState>) -> Json<HealthReport> {
         buckets: state.registry.health(),
         settings,
     })
+    .into_response();
+    response.headers_mut().insert(
+        axum::http::header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("no-store"),
+    );
+    response
 }
