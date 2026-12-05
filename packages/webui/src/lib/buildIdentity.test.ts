@@ -29,18 +29,26 @@ describe("parseIdentityToken", () => {
   it("normalises the benign shapes", () => {
     // A trailing colon on the branch and an uppercase hash both collapse.
     expect(parseIdentityToken("master::deadbee")).toBe("master:deadbee");
-    // MUT:branch-trimmed-like-the-server — the engine row reads the same
-    // hand-off through the Rust parser, which trims the branch; a one-sided
-    // trim here made the two rows print different branch names.
-    expect(parseIdentityToken("foo :0123456")).toBe("foo:0123456");
-    // Only the EDGES are trimmed; a branch may carry internal spaces verbatim.
-    expect(parseIdentityToken("release : stable:0123456")).toBe("release : stable:0123456");
+    // MUT:agrees-with-the-server-parser — the engine row reads the same
+    // hand-off through the Rust parser, which strips TRAILING COLONS and
+    // nothing else. These vectors are the differential set: every value here
+    // is what the Rust parser answers too (its test carries the same rows).
+    // A `.trim()` added on either side alone would print two different
+    // branch names for one build.
+    expect(parseIdentityToken("foo :0123456")).toBe("foo :0123456");
+    expect(parseIdentityToken("a b :c0736c3")).toBe("a b :c0736c3");
+    expect(parseIdentityToken(":: :0123456")).toBe(":: :0123456");
   });
 
   it("rejects anything that is not <branch>:<7..40 lowercase hex>", () => {
     const rejected = [
       "master:XYZ", // not hex
       "master:abc", // too short
+      // MUT:floor-pinned-at-7 — one BELOW the floor: the server parser's
+      // `refuses_every_malformed_shape…` carries this same row (6 hex). A
+      // floor of 6 on either side alone would bake a 6-char identity on one
+      // row and fall through to git on the other.
+      "master:c0736c",
       "master:ABCDEF1", // uppercase
       "master:0123456789abcdef0123456789abcdef01234567a", // 41 chars, too long
       ":deadbee", // no branch

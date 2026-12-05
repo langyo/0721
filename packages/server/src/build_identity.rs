@@ -206,6 +206,22 @@ mod tests {
             parse_identity_token("master:::c0736c3").as_deref(),
             Some("master:c0736c3")
         );
+        // MUT:agrees-with-the-panel-parser — the PANEL row reads the same
+        // hand-off through `packages/webui/src/lib/buildIdentity.ts`, which
+        // carries these SAME rows. Only trailing colons are stripped; edge
+        // whitespace is left verbatim on both sides (a `.trim()` on either
+        // side alone would print two different branch names for one build).
+        for (raw, expected) in [
+            ("foo :0123456", "foo :0123456"),
+            ("a b :c0736c3", "a b :c0736c3"),
+            (":: :0123456", ":: :0123456"),
+        ] {
+            assert_eq!(
+                parse_identity_token(raw).as_deref(),
+                Some(expected),
+                "the panel parser answers {expected:?} for {raw:?}"
+            );
+        }
     }
 
     // MUT:hand-off-ladder — PANEL wins when valid; a set-but-malformed PANEL
