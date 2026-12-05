@@ -385,6 +385,27 @@ impl Store for MemoryStore {
             .cloned())
     }
 
+    async fn get_file_by_owner_bucket_and_name(
+        &self,
+        owner_id: Uuid,
+        bucket_id: Option<Uuid>,
+        name: &str,
+    ) -> Result<Option<FileRecord>, StoreError> {
+        Ok(self
+            .inner
+            .lock()
+            .map_err(lock_err)?
+            .files
+            .iter()
+            .find(|f| {
+                f.deleted_at.is_none()
+                    && f.owner_id == owner_id
+                    && f.bucket_id == bucket_id
+                    && f.name == name
+            })
+            .cloned())
+    }
+
     async fn get_bucket_grant(
         &self,
         user_id: Uuid,

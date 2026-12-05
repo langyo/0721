@@ -25,9 +25,14 @@ pub struct SettingHealth {
     pub state: String,
 }
 
-/// The settings keys health reports on (the site config and the upload
-/// default bucket — the two keys the service executes).
-pub const HEALTH_SETTINGS_KEYS: [&str; 2] = [CONFIG_SETTING_KEY, "storage_defaults"];
+/// The settings keys health reports on (the site config, the upload
+/// default bucket and the distribution whitelist — the keys the service
+/// executes).
+pub const HEALTH_SETTINGS_KEYS: [&str; 3] = [
+    CONFIG_SETTING_KEY,
+    "storage_defaults",
+    crate::distribution::DISPATCH_BUCKETS_SETTINGS_KEY,
+];
 
 /// The health/config view of the settings source.
 #[derive(Debug, Clone, Serialize, ts_rs::TS)]

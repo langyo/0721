@@ -667,6 +667,36 @@ impl Store for PgStore {
             .transpose()
     }
 
+    async fn get_file_by_owner_bucket_and_name(
+        &self,
+        owner_id: Uuid,
+        bucket_id: Option<Uuid>,
+        name: &str,
+    ) -> Result<Option<FileRecord>, StoreError> {
+        let mut filter = FileColumn::DeletedAt
+            .is_null()
+            .into_inner()
+            .and(FileColumn::OwnerId.eq(owner_id).into_inner())
+            .and(FileColumn::Name.eq(name).into_inner());
+        filter = match bucket_id {
+            Some(id) => filter.and(FileColumn::BucketId.eq(id).into_inner()),
+            None => filter.and(FileColumn::BucketId.is_null().into_inner()),
+        };
+        let cmd = Command::Select {
+            table: FileModel::TABLE.to_owned(),
+            filter: Some(filter),
+            order_by: vec![],
+            limit: None,
+            offset: None,
+            lock: None,
+            distinct: false,
+        };
+        self.query_one::<FileModel>(cmd)
+            .await?
+            .map(file_model_to_record)
+            .transpose()
+    }
+
     async fn get_bucket_grant(
         &self,
         user_id: Uuid,

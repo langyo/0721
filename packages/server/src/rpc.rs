@@ -531,6 +531,7 @@ pub fn build_server(state: AppState) -> RpcServer {
     let state_users_delete = state.clone();
     let state_settings_get = state.clone();
     let state_settings_put = state.clone();
+    let state_distribution_set = state.clone();
     let state_providers_list = state.clone();
     let state_providers_upsert = state.clone();
     let state_providers_delete = state.clone();
@@ -1123,6 +1124,50 @@ pub fn build_server(state: AppState) -> RpcServer {
                     .await
                     .map_err(store_err)?;
                 Ok(Value::Null)
+            }
+        })
+        // The distribution whitelist is NOT part of the strict site config
+        // (raising that document for a release lane would be wrong), so it
+        // needs its own writer: without one the lane is unreachable through
+        // every shipped surface and the README would name no interface.
+        .method_ctx("distribution.set_buckets", move |ctx: RpcRequestCtx| {
+            let state = state_distribution_set.clone();
+            async move {
+                let caller = user_of(&ctx);
+                require_admin(&caller).await?;
+                let slugs: Vec<String> = params(&ctx)?;
+                for slug in &slugs {
+                    if slug.is_empty() || slug.len() > 64 {
+                        return Err(api_err(ApiError::bad_request(
+                            "bucket slug must be 1-64 chars",
+                        )));
+                    }
+                }
+                state
+                    .store
+                    .set_setting(
+                        crate::distribution::DISPATCH_BUCKETS_SETTINGS_KEY,
+                        serde_json::json!(slugs),
+                    )
+                    .await
+                    .map_err(store_err)?;
+                // The lane reads the whitelist fresh per request, so no cache
+                // to invalidate. Report what `/dl` would now see — but do NOT
+                // fail the whole call if that re-read errors: the write has
+                // already landed (a repair of a corrupt row must be reported
+                // as done even when computing the qualifying count fails for
+                // an unrelated reason), so a null count is honest here.
+                let qualifying = crate::distribution::qualifying_bucket_ids(&state).await;
+                match qualifying {
+                    Ok(set) => to_value(set.len()),
+                    Err(error) => {
+                        tracing::warn!(
+                            error = %error,
+                            "distribution.set_buckets wrote the whitelist but the qualifying recount failed"
+                        );
+                        Ok(Value::Null)
+                    }
+                }
             }
         })
         .method_ctx("providers.list", move |ctx: RpcRequestCtx| {

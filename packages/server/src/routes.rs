@@ -32,7 +32,6 @@ use axum::routing::get;
 use axum::Router;
 use tower_http::compression::predicate::SizeAbove;
 use tower_http::compression::CompressionLayer;
-use tower_http::limit::RequestBodyLimitLayer;
 
 use plana_error_landing::ErrorLanding;
 
@@ -50,9 +49,13 @@ use crate::static_files;
 /// advertise `Accept-Encoding: gzip` (bodies above 1 KiB only; smaller
 /// ones lose more to gzip framing than they gain).
 pub fn app(state: AppState) -> Router {
-    router(state)
-        .layer(RequestBodyLimitLayer::new(crate::config::BODY_LIMIT))
-        .layer(CompressionLayer::new().compress_when(SizeAbove::new(1024)))
+    // The body cap is per-lane, not per-app:
+    //   * the image service (`/api/files`) carries the 16 MiB cap on its own
+    //     nest (`api::router`);
+    //   * the publication lane carries its own, larger cap (`api::dist_router`).
+    // A router-wide `RequestBodyLimitLayer` would clamp every artifact to the
+    // image limit, which is exactly the defect this split removes.
+    router(state).layer(CompressionLayer::new().compress_when(SizeAbove::new(1024)))
 }
 
 /// The route tree alone.
@@ -136,6 +139,13 @@ pub fn router(state: AppState) -> Router {
         .merge(
             Router::new()
                 .route("/media/{key}", get(media::download))
+                // `/dl` sits in the same landing-free tree and answers BOTH
+                // verbs through one handler, so a HEAD's headers cannot
+                // drift from the GET's.
+                .route(
+                    "/dl/{key}",
+                    get(crate::dl::download).head(crate::dl::download),
+                )
                 .with_state(media_state),
         )
 }

@@ -32,6 +32,7 @@ export type { PageArgs } from "./PageArgs.ts";
 export type { PageResult } from "./PageResult.ts";
 export type { PortalConfig } from "./PortalConfig.ts";
 export type { PortalConfigStrict } from "./PortalConfigStrict.ts";
+export type { PublishedArtifact } from "./PublishedArtifact.ts";
 export type { QuotaInfo } from "./QuotaInfo.ts";
 export type { RelayDirective } from "./RelayDirective.ts";
 export type { Role } from "./Role.ts";
