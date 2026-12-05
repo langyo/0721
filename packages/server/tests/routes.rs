@@ -2603,9 +2603,9 @@ async fn oauth_sign_in_drops_a_return_address_that_leaves_the_origin() {
 /// MUT:geo-self-route-removed — dropping the router merge turns this red:
 /// the router's SPA fallback answers the unknown path with 200 + HTML and
 /// no origin header (there is no route-miss 404 to compare against). The
-/// closed shape itself is verified against plana's own endpoint contract
-/// (review-verified mutations on the plana side: forced-open and dropped
-/// origin header both red there).
+/// closed shape mirrors plana's own endpoint contract, documented in the
+/// plana review (pla-rev3-mut: forced-open and dropped origin header both
+/// red there — plana-side mutations, not re-run here).
 #[tokio::test]
 async fn geo_self_route_is_mounted_and_closed_by_default() {
     let (state, _stub, _base, _admin) = oauth_test_state_with_stub().await;
