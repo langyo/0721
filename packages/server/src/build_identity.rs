@@ -463,6 +463,30 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    // MUT:attached-prefix-stripped — the OTHER arm: an ATTACHED checkout whose
+    // branch is literally named `remotes/origin/x` (a legal ref shape) gets
+    // its prefix stripped too, so the row matches the panel's vite ladder.
+    // `a_name_rev_answer…` covers the detached arm only; dropping this strip
+    // used to leave every behaviour test green.
+    #[test]
+    fn an_attached_branch_named_like_a_remote_ref_loses_the_prefix() {
+        let dir = repo(|dir| {
+            git_at(dir, &["checkout", "-q", "-b", "remotes/origin/weird"]);
+        });
+        let short = git_at(&dir, &["rev-parse", "--short=7", "HEAD"]);
+        assert_eq!(
+            git_at(&dir, &["rev-parse", "--abbrev-ref", "HEAD"]),
+            "remotes/origin/weird",
+            "fixture: the ATTACHED arm is the one under test"
+        );
+        assert_eq!(
+            super::git_identity(&dir).as_deref(),
+            Some(format!("weird:{short}").as_str()),
+            "the attached arm strips the prefix too"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     // MUT:origin-prefix-stripped — `name-rev` may answer `remotes/origin/x`;
     // the row must carry the bare branch, like the panel's vite ladder.
     // Reachable only when the tip-match loop does NOT resolve: `origin/HEAD`

@@ -156,7 +156,7 @@ fn main() {
     // reddened on correct code.
     let hand_off_offered = ["PANEL_BUILD_IDENTITY", "I0721_BUILD_IDENTITY"]
         .iter()
-        .filter_map(|key| std::env::var_os(key))
+        .filter_map(std::env::var_os)
         .find_map(|raw| {
             let text = raw.to_str()?.to_owned();
             parse_identity_token(&text).map(|_| text)
