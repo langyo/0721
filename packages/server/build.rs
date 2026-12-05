@@ -25,6 +25,8 @@ fn git(args: &[&str]) -> Option<String> {
         .map(|s| s.trim().to_owned())
 }
 
+use i0721_build_identity_shim::parse_identity_token;
+
 /// A copy of `src/build_identity.rs::git_in` (pinned equal by the parity test).
 fn git_in(cwd: &std::path::Path, args: &[&str]) -> Option<String> {
     let out = std::process::Command::new("git")
@@ -96,16 +98,14 @@ fn git_identity(root: &std::path::Path) -> Option<String> {
 /// engine and the panel can never disagree about which variable carries the
 /// identity. `I0721_BUILD_IDENTITY` stays as a server-local alias for
 /// hand-driven builds; a malformed value falls THROUGH to git, never bakes.
-fn hand_off() -> Option<String> {
-    // Same shape as `src/build_identity.rs::hand_off` (the build script
-    // cannot link its crate, so the parser is a shim pinned byte-equal by
-    // `tests/build_identity_parity.rs`; the loop below is pinned by the
-    // lib's own `hand_off` test through that parity).
+/// A copy of `src/build_identity.rs::hand_off` (a build script cannot link
+/// its crate); `tests/build_identity_parity.rs` pins the two equal — the
+/// LOOP included, not just the parser it calls (a lib-only edit to the loop
+/// used to pass every gate because this copy was never compared).
+fn hand_off(get: impl Fn(&str) -> Option<String>) -> Option<String> {
     for key in ["PANEL_BUILD_IDENTITY", "I0721_BUILD_IDENTITY"] {
-        if let Some(raw) = std::env::var_os(key) {
-            if let Some(parsed) = raw.to_str().and_then(i0721_build_identity_shim::parse) {
-                return Some(parsed);
-            }
+        if let Some(parsed) = get(key).and_then(|raw| parse_identity_token(&raw)) {
+            return Some(parsed);
         }
     }
     None
@@ -151,7 +151,8 @@ fn main() {
         .iter()
         .find_map(std::env::var_os)
         .and_then(|raw| raw.to_str().map(str::to_owned));
-    let baked_hand_off = hand_off();
+    let baked_hand_off =
+        hand_off(|key| std::env::var_os(key).and_then(|v| v.to_str().map(str::to_owned)));
     let identity = baked_hand_off
         .clone()
         .or_else(|| git_identity(std::path::Path::new(".")));
@@ -174,7 +175,7 @@ fn main() {
 /// tests live and run. `tests/build_identity_parity.rs` pins that the two
 /// copies agree, so they cannot drift.
 mod i0721_build_identity_shim {
-    pub fn parse(raw: &str) -> Option<String> {
+    pub fn parse_identity_token(raw: &str) -> Option<String> {
         let token = raw.trim();
         let split_at = token.rfind(':')?;
         let branch = token[..split_at].trim_end_matches(':');

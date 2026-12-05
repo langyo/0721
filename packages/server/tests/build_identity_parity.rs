@@ -76,6 +76,18 @@ fn the_build_script_git_helper_is_the_library_git_helper() {
     );
 }
 
+// MUT:hand-off-loop-copies-agree — the build script's hand-off LOOP (which
+// names it tries, in what order, what it does on a malformed value) is a
+// copy like the parser is; a lib-only edit to it used to pass every gate.
+#[test]
+fn the_build_script_hand_off_is_the_library_hand_off() {
+    assert_eq!(
+        canonical(&lib_fn("pub fn hand_off(")),
+        canonical(&shim_fn("fn hand_off(")),
+        "build.rs's hand_off and src/build_identity.rs have drifted apart"
+    );
+}
+
 // MUT:ladder-copies-agree — text parity here is DEFENCE IN DEPTH only: a
 // bug present in BOTH copies is invisible to it, which is why the ladder's
 // behaviour is additionally driven through real repositories in the lib.
@@ -95,7 +107,7 @@ fn the_build_script_ladder_is_the_library_ladder() {
 fn the_build_script_parser_is_the_library_parser() {
     assert_eq!(
         canonical(&lib_fn("pub fn parse_identity_token(")),
-        canonical(&shim_fn("pub fn parse(")),
+        canonical(&shim_fn("pub fn parse_identity_token(")),
         "build.rs's shim and src/build_identity.rs have drifted apart"
     );
 }

@@ -421,6 +421,35 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    // MUT:depth-suffix-stripped — `name-rev` names an ANCESTOR of a ref as
+    // `master~2`; an old deploy or stale CI checkout sits exactly there and
+    // must still read `master:<hash>`, never `master~2:<hash>`. The fixture
+    // asserts `name-rev` really answers with the suffix before checking the
+    // strip, so the test cannot pass by never reaching it.
+    #[test]
+    fn a_name_rev_depth_suffix_is_stripped() {
+        // Detached at HEAD~1 while master still names the tip: name-rev says
+        // `master~1` (the local branch exists, so no `remotes/` prefix here).
+        let dir = repo(|dir| {
+            git_at(dir, &["checkout", "-q", "--detach", "HEAD~1"]);
+        });
+        let raw = git_at(
+            &dir,
+            &["name-rev", "--name-only", "--exclude=refs/tags/*", "HEAD"],
+        );
+        assert_eq!(
+            raw, "master~1",
+            "fixture must reach name-rev with a depth suffix"
+        );
+        let short = git_at(&dir, &["rev-parse", "--short=7", "HEAD"]);
+        assert_eq!(
+            super::git_identity(&dir).as_deref(),
+            Some(format!("master:{short}").as_str()),
+            "the `~N` suffix is stripped"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     // MUT:origin-prefix-stripped — `name-rev` may answer `remotes/origin/x`;
     // the row must carry the bare branch, like the panel's vite ladder.
     // Reachable only when the tip-match loop does NOT resolve: `origin/HEAD`
