@@ -33,10 +33,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     match plana_config::deployment::load_merged(vec![]) {
         Ok(store) => {
             let _ = plana_config::deployment::install(store);
-            tracing::info!("plana deployment store installed");
+            // eprintln, not tracing::: the subscriber init happens further
+            // down (after the config load), so a tracing event here would
+            // be silently dropped — and "why is /geo/self closed" is
+            // exactly what an operator needs to see (review R10-S1).
+            eprintln!("plana deployment store installed");
         }
         Err(error) => {
-            tracing::warn!(%error, "plana deployment store not loaded; /geo/self stays disabled");
+            eprintln!("plana deployment store not loaded ({error}); /geo/self stays disabled");
         }
     }
 
