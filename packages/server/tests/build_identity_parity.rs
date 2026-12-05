@@ -62,14 +62,10 @@ fn canonical(fn_src: &str) -> String {
     out[body_start..].trim().to_owned()
 }
 
-// MUT:parser-copies-agree — the build script's copy of the parser must equal
-// the library's, token for token. Editing one without the other (the trap
-// this file exists for) reddens this case.
-// The git ladder is duplicated the same way (build script ↔ lib) and is
-// pinned the same way: a detached-checkout fix landed in one copy and not
-// the other is exactly the drift this catches.
+// The git helper is duplicated the same way (build script ↔ lib) and pinned
+// the same way: a fix landed in one copy and not the other is exactly the
+// drift this catches.
 //
-// MUT:ladder-copies-agree
 // MUT:git-in-copies-agree
 #[test]
 fn the_build_script_git_helper_is_the_library_git_helper() {
@@ -80,6 +76,9 @@ fn the_build_script_git_helper_is_the_library_git_helper() {
     );
 }
 
+// MUT:ladder-copies-agree — text parity here is DEFENCE IN DEPTH only: a
+// bug present in BOTH copies is invisible to it, which is why the ladder's
+// behaviour is additionally driven through real repositories in the lib.
 #[test]
 fn the_build_script_ladder_is_the_library_ladder() {
     assert_eq!(
@@ -89,6 +88,9 @@ fn the_build_script_ladder_is_the_library_ladder() {
     );
 }
 
+// MUT:parser-copies-agree — the build script's copy of the parser must equal
+// the library's, token for token. Editing one without the other (the trap
+// this file exists for) reddens this case.
 #[test]
 fn the_build_script_parser_is_the_library_parser() {
     assert_eq!(

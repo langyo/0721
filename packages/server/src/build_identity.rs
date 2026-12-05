@@ -253,6 +253,12 @@ mod tests {
 
     /// Build a throwaway repository and return its path. `setup` receives
     /// the path and drives git itself.
+    ///
+    /// A closed world: every git call runs with the host's global/system
+    /// config disabled. A global `core.hooksPath` (this workspace injects
+    /// one with a repository-attribution guard) would otherwise run foreign
+    /// hooks on each `commit` and refuse — a false red on the host lane that
+    /// has nothing to do with the ladder.
     fn repo(setup: impl FnOnce(&std::path::Path)) -> std::path::PathBuf {
         use std::process::Command;
         let dir = std::env::temp_dir().join(format!(
@@ -268,6 +274,8 @@ mod tests {
             let out = Command::new("git")
                 .args(args)
                 .current_dir(&dir)
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
                 .output()
                 .unwrap();
             assert!(
@@ -310,6 +318,8 @@ mod tests {
         let out = std::process::Command::new("git")
             .args(args)
             .current_dir(dir)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
             .output()
             .unwrap();
         assert!(out.status.success(), "git {args:?}");
@@ -321,23 +331,76 @@ mod tests {
     // merely CONTAINED in the branch (an unpushed commit) is `detached`.
     #[test]
     fn a_detached_tip_ahead_of_the_branch_is_detached_not_mislabelled() {
-        let dir = repo(|_| {});
+        // `origin/HEAD -> origin/master` is what OPENS the tip-match loop;
+        // without it the loop is skipped entirely and a `detached` answer
+        // comes from the `name-rev → undefined` fallback instead — the test
+        // would pass without the equality check ever running.
+        let dir = repo(|dir| {
+            let head = git_at(dir, &["rev-parse", "HEAD"]);
+            git_at(dir, &["update-ref", "refs/remotes/origin/master", "HEAD~1"]);
+            git_at(
+                dir,
+                &[
+                    "symbolic-ref",
+                    "refs/remotes/origin/HEAD",
+                    "refs/remotes/origin/master",
+                ],
+            );
+            // Local master one commit BEHIND the detached HEAD; the remote too.
+            git_at(dir, &["branch", "-f", "master", "HEAD~1"]);
+            let _ = head;
+        });
         let two = git_at(&dir, &["rev-parse", "HEAD"]);
-        // Move the local branch one commit BEHIND the (already detached) HEAD.
-        let one = git_at(&dir, &["rev-parse", "HEAD~1"]);
-        git_at(&dir, &["branch", "-f", "master", &one]);
         let short = two[..7].to_owned();
         assert_eq!(
             super::git_identity(&dir).as_deref(),
             Some(format!("detached:{short}").as_str()),
             "HEAD is not master's tip, so master's name must NOT be claimed"
         );
-        // And the honest positive: detach AT the branch tip → the branch's name.
-        git_at(&dir, &["checkout", "-q", "--detach", &one]);
+        // The honest positive, through the SAME loop: move HEAD onto the tip
+        // that both refs name. With a local branch present the loop resolves
+        // on `refs/heads/master`.
+        git_at(&dir, &["checkout", "-q", "--detach", "master"]);
+        let one = git_at(&dir, &["rev-parse", "HEAD"]);
         let short = one[..7].to_owned();
         assert_eq!(
             super::git_identity(&dir).as_deref(),
             Some(format!("master:{short}").as_str())
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // MUT:remote-tip-names-the-branch — a checkout with NO local branch whose
+    // detached HEAD IS the remote-tracking tip (every `actions/checkout` /
+    // deploy-checkout shape) is labelled with the branch's name via the
+    // `refs/remotes/origin/{name}` arm. Dropping that arm — from both copies
+    // at once, so parity cannot see it — used to ship green and degraded
+    // these checkouts to `detached:` (reviewer-proven).
+    #[test]
+    fn a_detached_head_at_the_remote_tip_with_no_local_branch_takes_the_branch_name() {
+        let dir = repo(|dir| {
+            let head = git_at(dir, &["rev-parse", "HEAD"]);
+            git_at(dir, &["update-ref", "refs/remotes/origin/master", &head]);
+            git_at(
+                dir,
+                &[
+                    "symbolic-ref",
+                    "refs/remotes/origin/HEAD",
+                    "refs/remotes/origin/master",
+                ],
+            );
+            git_at(dir, &["branch", "-q", "-D", "master"]);
+        });
+        let head = git_at(&dir, &["rev-parse", "HEAD"]);
+        let short = head[..7].to_owned();
+        assert!(
+            git_at(&dir, &["for-each-ref", "refs/heads"]).is_empty(),
+            "fixture: no local branch exists"
+        );
+        assert_eq!(
+            super::git_identity(&dir).as_deref(),
+            Some(format!("master:{short}").as_str()),
+            "the remote-tracking tip names the branch"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
