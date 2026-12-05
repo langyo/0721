@@ -24,6 +24,12 @@ describe("parseIdentityToken", () => {
     expect(parseIdentityToken("master:deadbee")).toBe("master:deadbee");
     expect(parseIdentityToken("  master:deadbee\n")).toBe("master:deadbee");
     expect(parseIdentityToken("feature-x:0123abc")).toBe("feature-x:0123abc");
+    // MUT:floor-pinned-from-both-sides — 7 hex is the floor's ACCEPT edge
+    // (the reject table carries `c0736c`, one below). The OTHER 7-hex accept
+    // vectors (`deadbee`, `0123abc`) also redden a floor of 8; this row is
+    // the INTENTIONAL boundary marker beside its reject twin, so the floor
+    // is pinned by design rather than by coincidence of vector lengths.
+    expect(parseIdentityToken("master:c0736c3")).toBe("master:c0736c3");
   });
 
   it("normalises the benign shapes", () => {
