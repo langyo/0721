@@ -142,6 +142,11 @@ fn main() {
     // the same parser and, when it parses, requires that it was taken. A
     // malformed offer is legitimately refused (and that is pinned by the
     // parser's own tests), so no env is consulted at test time.
+    //
+    // The raw value rides in the binary, so this variable must carry ONLY a
+    // build identity — never anything secret. `/api/health` exposes the
+    // validated token alone; this raw copy is dead-code-eliminated from the
+    // shipped binary (only the tests read it).
     let hand_off_offered = ["PANEL_BUILD_IDENTITY", "I0721_BUILD_IDENTITY"]
         .iter()
         .find_map(std::env::var_os)

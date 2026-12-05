@@ -244,9 +244,9 @@ mod tests {
             "master",
             ":c0736c3",
             "master:",
-            "master:c0736",                                     // too short
-            "master:C0736C3",                                   // uppercase hash
-            "master:zzzzzzz",                                   // non-hex
+            "master:c0736c",  // 6 hex: one below the floor
+            "master:C0736C3", // uppercase hash
+            "master:zzzzzzz", // non-hex
             "master:12345678901234567890123456789012345678901", // 41 hex
         ] {
             assert!(
