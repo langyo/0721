@@ -36,6 +36,11 @@ describe("parseIdentityToken", () => {
   it("normalises the benign shapes", () => {
     // A trailing colon on the branch and an uppercase hash both collapse.
     expect(parseIdentityToken("master::deadbee")).toBe("master:deadbee");
+    // MUT:doubled-separator-in-env — the container hand-off goes through the
+    // SAME parser as the literal vectors above, so a `::` in a real
+    // PANEL_BUILD_IDENTITY must canonicalize too (a raw passthrough baked
+    // `release:stable::…` on the panel while the engine printed single-colon).
+    expect(parseIdentityToken("release:stable::c0736c3")).toBe("release:stable:c0736c3");
     // MUT:agrees-with-the-server-parser — the engine row reads the same
     // hand-off through the Rust parser, which strips TRAILING COLONS and
     // nothing else. These vectors are the differential set: every value here
