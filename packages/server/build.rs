@@ -143,10 +143,10 @@ fn main() {
     // malformed offer is legitimately refused (and that is pinned by the
     // parser's own tests), so no env is consulted at test time.
     //
-    // The raw value rides in the binary, so this variable must carry ONLY a
-    // build identity — never anything secret. `/api/health` exposes the
-    // validated token alone; this raw copy is dead-code-eliminated from the
-    // shipped binary (only the tests read it).
+    // The baked offer is the CANONICAL adopted value (see the comment above),
+    // so nothing raw rides in the binary. `/api/health` exposes the validated
+    // token alone; this accessor is dead-code-eliminated from the shipped
+    // binary (only the tests read it).
     // The value `hand_off` will actually ADOPT — the same first-that-PARSES
     // rule, and already CANONICAL. Baking the caller's raw text instead made
     // "raw vs parsed" a distinction the tests could not observe (comparing
