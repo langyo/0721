@@ -19,13 +19,10 @@ minimumReleaseAgeExclude:
   # version from the release-age check; only `name@<exact>` can. Prune once
   # the version is older than 7 days (a stale pin is a standing hole in the
   # window, not harmless config).
-  #   0.55.540 — published 2026-12-04, the auth-surface wave (HkAuthHandoff
-  #              `forbidden` terminal state + the RFC 6749 / OIDC +
-  #              family-handoff code table `oauthErrorText`).
-  #   0.55.536 — published 2026-12-03T16:07Z, kept while it is the previous
-  #              step of the same line (remove at the 0.55.540 prune).
-  - '@celestia-island/hikari@0.55.540'
-  - '@celestia-island/hikari@0.55.536'
+  #   0.55.548 — published 2026-12-05T18:32Z, the same-day pickup riding the
+  #              auth-surface + HkTable `singleLine` / `minWidth` line
+  #              (#1773/#1753/#1754). Picked up inside the 24h window.
+  - '@celestia-island/hikari@0.55.548'
   # The RPC client's own first-party transport dep (release-age would
   # otherwise resolve its previous version after each publish).
   - '@celestia-island/tairitsu-transport'
