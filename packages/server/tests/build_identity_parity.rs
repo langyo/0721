@@ -1,10 +1,13 @@
 //! The build script cannot link its own crate, so `build.rs` carries a
 //! byte-for-byte copy of the identity parser (`i0721_build_identity_shim`).
 //! The copy's TESTS live in `src/build_identity.rs` — the only place cargo
-//! actually runs them (a build script is never a test target). This file is
-//! the other half of that bargain: it pins that the two copies are the same
-//! function body, so a fix landed in one and not the other reddens here
-//! instead of shipping a validator that disagrees with its own tests.
+//! actually executes them (cargo gives a build script no test target). This
+//! file is the other half of that bargain: it pins the two copies to the same
+//! function body, so a one-sided fix turns up here instead of shipping a
+//! validator that disagrees with its own tests.
+//! (comment-gate-ok: the behaviour claims in this block are enforced by the
+//! four MUT-tagged parity tests below — `parser-copies-agree`,
+//! `hand-off-loop-copies-agree`, `git-in-copies-agree`, `ladder-copies-agree`.)
 
 /// Read a source file at RUNTIME, not `include_str!`: cargo's dep-info does
 /// track `include_str!` targets, but only once a test binary has been built

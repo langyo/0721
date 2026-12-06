@@ -80,6 +80,13 @@ describe("identityFromEnv", () => {
     expect(identityFromEnv({ PANEL_BUILD_IDENTITY: "master:XYZ" })).toBeUndefined();
     expect(identityFromEnv({ PANEL_BUILD_IDENTITY: "   " })).toBeUndefined();
     expect(identityFromEnv({})).toBeUndefined();
+    // MUT:raw-passthrough-refused — identityFromEnv must return the
+    // CANONICAL token, never the raw env text: a `::` in a real
+    // PANEL_BUILD_IDENTITY baked verbatim on the panel while the engine
+    // printed single-colon is the two-row drift this pair prevents.
+    expect(
+      identityFromEnv({ PANEL_BUILD_IDENTITY: "release:stable::c0736c3" }),
+    ).toBe("release:stable:c0736c3");
     // MUT:priority-matches-the-server — when BOTH are set the hand-off wins,
     // exactly as the server's ladder does (`packages/server/src/build_identity.rs`).
     // The panel currently never sees the alias, so a flipped priority here is
