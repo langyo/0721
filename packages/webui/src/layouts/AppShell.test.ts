@@ -150,7 +150,12 @@ describe("AppShell (family grouped chrome)", () => {
       "fetch",
       vi.fn().mockResolvedValue({
         ok: true,
-        json: async () => ({ status: "ok", version: "sentinel-engine-9.9.9", config_source: "settings" }),
+        json: async () => ({
+          status: "ok",
+          version: "sentinel-engine-9.9.9",
+          build_identity: "sentinel-branch:0badc0d",
+          config_source: "settings",
+        }),
       }),
     );
     wrapper = await mountShell("member");
@@ -163,6 +168,11 @@ describe("AppShell (family grouped chrome)", () => {
     const light = wrapper.getComponent(HkConnectionStatus);
     const bar = light.getComponent(HkStatusBar);
     expect(bar.props("engineVersion")).toBe("sentinel-engine-9.9.9");
+    // MUT:engine-stamp-reaches-the-bar — the identity rides the bar's stamp
+    // slot through the injection (`provide(HK_ENGINE_HEALTH)`); a dropped or
+    // renamed channel leaves this `undefined` while the version above still
+    // arrives, so the version assertion alone never covered it.
+    expect(bar.props("engineBuildHash")).toBe("sentinel-branch:0badc0d");
     // Family rule: the bar carries `<semver> <branch>:<hash7>` when the build
     // had git metadata, and the bare semver otherwise.
     const identity = __APP_BUILD_IDENTITY__;

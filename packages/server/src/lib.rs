@@ -12,6 +12,7 @@ pub mod blob_registry;
 pub mod blob_s3;
 pub mod blob_selection;
 pub mod bucket_acl;
+pub mod build_identity;
 pub mod config;
 pub mod deployment;
 pub mod distribution;

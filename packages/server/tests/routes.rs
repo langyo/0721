@@ -282,12 +282,90 @@ async fn health_is_ok_and_reports_the_settings_source() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
+    // MUT:health-is-uncacheable — the report names the binary answering RIGHT
+    // NOW, so a shared proxy replaying it would show the wrong build behind a
+    // completed upgrade. The error paths already carried `no-store`; the 200
+    // path did not (reviewer-proven: no ETag, no Cache-Control).
+    assert_eq!(
+        response
+            .headers()
+            .get(axum::http::header::CACHE_CONTROL)
+            .and_then(|v| v.to_str().ok()),
+        Some("no-store"),
+        "a health report is never cacheable"
+    );
     let body = axum::body::to_bytes(response.into_body(), 4096)
         .await
         .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(json["status"], "ok");
     assert_eq!(json["config_source"], "default");
+    // MUT:health-build-identity — the engine row must carry the SAME
+    // `<branch>:<hash7>` identity the panel bakes at vite time, so the two
+    // rows of the status bar are distinguishable the same way. The defect
+    // this pins: the stamp was dropped and the bar printed a bare `0.4.0`.
+    //
+    // `build.rs` reads git, so the answer depends on whether THIS process can
+    // see the repository: a normal checkout always stamps; the verification
+    // sandbox mounts the worktree WITHOUT its host-side `gitdir`, so git
+    // legitimately fails there and the field is null. Both are honest — but
+    // a null with a reachable repository means the stamp was dropped.
+    let git_visible = std::process::Command::new("git")
+        .args(["rev-parse", "--short=7", "HEAD"])
+        .output()
+        .is_ok_and(|out| out.status.success());
+    match json["build_identity"].as_str() {
+        Some(identity) => {
+            let (branch, hash) = identity.rsplit_once(':').expect("branch:hash");
+            assert!(!branch.is_empty(), "{identity}");
+            assert!(
+                (7..=40).contains(&hash.len()) && hash.bytes().all(|b| b.is_ascii_hexdigit()),
+                "a stamped identity is a real `<branch>:<hash7..40>`: {identity}"
+            );
+            assert_eq!(
+                hash,
+                hash.to_lowercase(),
+                "the hash is lowercase: {identity}"
+            );
+            // WHICH source the identity came from is a BUILD-TIME fact,
+            // baked next to it: a hand-off the build took wins verbatim, and
+            // only a git-sourced identity must match THIS checkout's HEAD.
+            // (Deriving the expectation from the test process's env would be
+            // self-referential: under `cargo test` that env IS the build env,
+            // so a build that silently ignored the variable stayed green.)
+            let baked = i0721_server::build_identity::baked_hand_off();
+            match baked {
+                Some(hand_off) => assert_eq!(
+                    Some(identity),
+                    Some(hand_off),
+                    "a valid hand-off WINS over git: the binary must carry it verbatim"
+                ),
+                None => {
+                    if git_visible {
+                        let head = std::process::Command::new("git")
+                            .args(["rev-parse", "--short=7", "HEAD"])
+                            .output()
+                            .expect("git is available");
+                        let expected = String::from_utf8(head.stdout)
+                            .unwrap()
+                            .trim()
+                            .to_lowercase();
+                        assert!(
+                            hash.starts_with(&expected) || expected.starts_with(hash),
+                            "a git-sourced identity must be this checkout's HEAD: {identity} vs {expected}"
+                        );
+                    }
+                }
+            }
+        }
+        None => {
+            assert!(json["build_identity"].is_null(), "{json}");
+            assert!(
+                !git_visible,
+                "the repository IS reachable, so a null identity means build.rs dropped the stamp"
+            );
+        }
+    }
 }
 
 #[tokio::test]
