@@ -15,15 +15,11 @@ Ciallo～(∠・ω< )⌒★
 <br />
 
 <div align="center">
-<a href="https://github.com/langyo/0721/actions/workflows/ci.yml">
-<img src="https://img.shields.io/github/actions/workflow/status/langyo/0721/ci.yml?label=CI" alt="CI" />
-</a>
-<a href="https://github.com/langyo/0721/blob/master/LICENSE">
-<img src="https://img.shields.io/github/license/langyo/0721" alt="License: Apache-2.0" />
-</a>
-<a href="https://github.com/langyo/0721/tags">
-<img src="https://img.shields.io/github/v/tag/langyo/0721" alt="Tag" />
-</a>
+
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/langyo/0721/ci.yml?label=CI)](https://github.com/langyo/0721/actions/workflows/ci.yml)
+[![Tag](https://img.shields.io/github/v/tag/langyo/0721)](https://github.com/langyo/0721/tags)
+
 </div>
 
 Rebuilt on axum, lacrymira and hikari; OAuth sign-in, S3/IPFS storage
@@ -533,3 +529,7 @@ failures panic instead of skipping). Without the gate the same cases are
 compiled `#[ignore]`d, so `cargo test --workspace` reports them as
 `ignored` rather than as a `passed` that ran no SQL; setting
 `I0721_TEST_PG` without `--ignored` is itself a failure (L947).
+
+## License
+
+Licensed under the [Apache License, Version 2.0](LICENSE) (`Apache-2.0`).
