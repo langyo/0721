@@ -28,6 +28,11 @@ minimumReleaseAgeExclude:
   # The RPC client's own first-party transport dep (release-age would
   # otherwise resolve its previous version after each publish).
   - '@celestia-island/tairitsu-transport'
+  # Same-day pickup (a second exact pin alongside the bare family names
+  # above). 0.2.0 — published 2026-12-15T14:14Z, the wire v1 client that
+  # pairs with plana-rpc-server 0.3.0; picked up inside the 24h window.
+  # Prune once the version is older than 7 days.
+  - '@celestia-island/plana-rpc-client@0.2.0'
   # hikari's resolved version pulls these first-party runtime deps; the bare
   # family entries above cover them (a scope-wide first-party exemption is
   # what keeps the release-age gate from resolving a previous version right

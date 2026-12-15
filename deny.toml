@@ -78,15 +78,24 @@ license-files = [{ path = "LICENSE", hash = 0x4313eae3 }]
 # chest precedent). Allowed as a first-party family license — same
 # publisher as the workspace's own crates, not a third-party copyleft
 # risk (the AGPL/GPL/LGPL exclusion targets external runtime deps).
+# Registry crates ship the LICENSE at the crate root; the 0.11.0 text
+# carries the family's current provider URLs, so its hash is 0x3a612cdb
+# (the git-era 0xda2b7c13 was the pre-0.11 text, still what
+# plana-identity-relay 0.11.0 ships).
 [[licenses.clarify]]
 name = "plana"
 expression = "LicenseRef-SySL-1.0"
-license-files = [{ path = "LICENSE", hash = 0xda2b7c13 }]
+license-files = [{ path = "LICENSE", hash = 0x3a612cdb }]
 
 [[licenses.clarify]]
 name = "plana-rpc-server"
 expression = "LicenseRef-SySL-1.0"
-license-files = [{ path = "LICENSE", hash = 0xda2b7c13 }]
+license-files = [{ path = "LICENSE", hash = 0x3a612cdb }]
+
+[[licenses.clarify]]
+name = "plana-config"
+expression = "LicenseRef-SySL-1.0"
+license-files = [{ path = "LICENSE", hash = 0x3a612cdb }]
 
 # The family's auth platform (crates.io): kirino and its derive crate carry
 # the same SySL 1.0 text via license-file, byte-identical to plana's (hash
@@ -103,20 +112,29 @@ name = "kirino-macro"
 expression = "LicenseRef-SySL-1.0"
 license-files = [{ path = "LICENSE", hash = 0x629cea03 }]
 
-# plana's HTTP transport for kirino's OAuth core (git master): same SySL 1.0
-# text as the plana/plana-rpc-server rows above, hence the same hash.
+[[licenses.clarify]]
+name = "kirino-config"
+expression = "LicenseRef-SySL-1.0"
+license-files = [{ path = "LICENSE", hash = 0x629cea03 }]
+
+[[licenses.clarify]]
+name = "kirino-envelope"
+expression = "LicenseRef-SySL-1.0"
+license-files = [{ path = "LICENSE", hash = 0x629cea03 }]
+
+# plana's HTTP transport for kirino's OAuth core: ships the pre-0.11 SySL
+# text the git-era rows above carried, hence the earlier hash.
 [[licenses.clarify]]
 name = "plana-identity-relay"
 expression = "LicenseRef-SySL-1.0"
-license-files = [{ path = "../../LICENSE", hash = 0xda2b7c13 }]
+license-files = [{ path = "LICENSE", hash = 0xda2b7c13 }]
 
-# The family error landing's server half (git master): same SySL 1.0 text
-# as the plana rows above — `packages/error_landing` inherits the workspace
-# `license-file = "LICENSE"`, so the file sits two levels up.
+# The family error landing's server half: registry crate, crate-root LICENSE,
+# the same 0.11.0 text as the plana rows above.
 [[licenses.clarify]]
 name = "plana-error-landing"
 expression = "LicenseRef-SySL-1.0"
-license-files = [{ path = "../../LICENSE", hash = 0xda2b7c13 }]
+license-files = [{ path = "LICENSE", hash = 0x3a612cdb }]
 
 [[licenses.clarify]]
 name = "ring"
@@ -132,8 +150,5 @@ highlight = "all"
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-# plana + plana-rpc-server stay on git: the published rpc-server still
-# pairs with plana ^0.3. lacrymira is on crates.io and needs no allow-git.
-allow-git = [
-    "https://github.com/celestia-island/plana",
-]
+# No git source remains: the plana family publishes to crates.io and the
+# lockfile pins those versions. `unknown-git = "deny"` keeps it that way.
