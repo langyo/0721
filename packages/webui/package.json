@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "@celestia-island/hikari": "^0.55",
-    "@celestia-island/plana-rpc-client": "^0.1",
+    "@celestia-island/plana-rpc-client": "^0.2",
     "@vueuse/core": "^15",
     "lucide-vue-next": "^1",
     "pinia": "^4",

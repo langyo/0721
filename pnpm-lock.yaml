@@ -17,8 +17,8 @@ importers:
         specifier: ^0.55
         version: 0.55.548(@types/three@0.185.4)(pinia@4.1.0(@vue/devtools-api@8.2.1)(typescript@6.0.3)(vue@3.5.46(typescript@6.0.3)))(three@0.185.1)(vue@3.5.46(typescript@6.0.3))
       '@celestia-island/plana-rpc-client':
-        specifier: ^0.1
-        version: 0.1.17
+        specifier: ^0.2
+        version: 0.2.0
       '@vueuse/core':
         specifier: ^15
         version: 15.0.0(vue@3.5.46(typescript@6.0.3))
@@ -278,8 +278,8 @@ packages:
   '@celestia-island/kirino@0.13.0':
     resolution: {integrity: sha512-6T8bMaqugQlEjnwBJ1RkbUfKez/wl1Q0c4/5wH6Xzq3K9yOtrPHVAnt75hlhas8ha8WX1UO45U3cbSdBgwkcYA==}
 
-  '@celestia-island/plana-rpc-client@0.1.17':
-    resolution: {integrity: sha512-+c25Y0SLJYEh1Rq8knwyPa/MZF58c3tHP+vyfS2liS7Zro8U+/QBxGkUD37xvKX8pHK3yKAX5g/F8WpW2yHwOA==}
+  '@celestia-island/plana-rpc-client@0.2.0':
+    resolution: {integrity: sha512-EauEJD0v2WtqjPicdx21zY3/b23w0QuFpyWRezI53mgDaF6U92C67GVOFt0TP6WRCc0+3GRDOqrs10snNX+4CA==}
 
   '@celestia-island/tairitsu-host-client@0.1.0':
     resolution: {integrity: sha512-Ge8jNk5B8n1vfHyJBrhrAUKgaFIhWDvh40JrN/awgvJ0iXPO1BABCnj02bsjT+FYLg8QRCBt6jeTJXrI51OOtw==}
@@ -1646,7 +1646,7 @@ snapshots:
 
   '@celestia-island/kirino@0.13.0': {}
 
-  '@celestia-island/plana-rpc-client@0.1.17':
+  '@celestia-island/plana-rpc-client@0.2.0':
     dependencies:
       '@celestia-island/tairitsu-transport': 0.2.0
 

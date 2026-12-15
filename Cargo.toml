@@ -14,7 +14,9 @@ panic = "abort"
 authors = ["langyo <langyo.china@gmail.com>"]
 publish = false
 license = "Apache-2.0"
-rust-version = "1.94"
+# 1.96 is the floor the plana 0.11 / kirino 0.14 lines declare (the
+# workspace's own MSRV cannot be lower than a dependency's).
+rust-version = "1.96"
 
 version = "0.4.0"
 edition = "2021"
@@ -109,19 +111,22 @@ reqwest = { version = "^0.12", default-features = false, features = ["json", "ru
 # * `kirino` — the authentication platform. The server consumes its
 #   relying-party protocol core (`auth-oauth`: PKCE S256, the one-time
 #   `state`, the token exchange, ID-token verification) and the login
-#   policy contract (`auth::mode::LoginPolicy`). crates.io line.
+#   policy contract (`auth::mode::LoginPolicy`). crates.io line; 0.14 is
+#   the line `plana-identity-relay` 0.11 speaks — a host that implements
+#   the relay's `HttpFetcher` seam (below) must type against the same
+#   kirino major, because Rust resolves the trait impl per crate version.
 # * `plana-identity-relay` — plana's reqwest transport for that core (no
-#   redirects, bounded timeout, status-only errors). Unpublished family
-#   member: git master (Cargo.lock pins the rev), the same shape the
-#   workspace's plana/plana-rpc-server pins already use.
-kirino = { version = "^0.12", features = ["auth-oauth"] }
+#   redirects, bounded timeout, status-only errors). Published on the
+#   family's wire v1 release, so it rides the crates.io line with the rest
+#   of the family below (Cargo.lock pins the exact version).
+kirino = { version = "^0.14", features = ["auth-oauth"] }
 # kirino's protocol traits are declared over `anyhow::Result`, so a host that
 # implements one (the login-attempt store, the transport seam) speaks it.
 anyhow = "^1"
 # The attempt store's clock: kirino's `LoginAttempt` deadlines are
 # `chrono::DateTime<Utc>`.
 chrono = { version = "^0.4", features = ["serde", "clock"] }
-plana-identity-relay = { git = "https://github.com/celestia-island/plana", version = "^0.10" }
+plana-identity-relay = { version = "^0.11" }
 
 # Dev-only: the WS-frame integration tests (the family's own dev lane).
 tokio-tungstenite = "^0.30"
@@ -131,24 +136,23 @@ tokio-tungstenite = "^0.30"
 # that whitelist itself carries no version segment).
 # `plana` itself carries the JSON-RPC wire types the handlers speak.
 #
-# REGISTRY FALLBACK (the lacrymira pattern): the published pair
-# (plana-rpc-server 0.2.0 / plana 0.3-era) is stale against the family's
-# current plana 0.10 lines, so the git master line stays the source (the
-# lock pins the rev); flip back to crates.io declarations when a
-# 0.10-paired rpc-server publishes.
-plana-rpc-server = { git = "https://github.com/celestia-island/plana", branch = "master", version = "0.2" }
-plana = { git = "https://github.com/celestia-island/plana", branch = "master", version = "^0.10", features = ["rpc-server"] }
+# Registry lines: the family's wire v1 release published a matching pair
+# (plana 0.11.0 + plana-rpc-server 0.3.0), so both come off crates.io and
+# the lockfile pins the exact versions — the same shape the lacrymira pin
+# above uses. A family member only rides git master while it is unpublished.
+plana-rpc-server = "0.3"
+plana = { version = "^0.11", features = ["rpc-server"] }
 
 # The family error landing's server half: a failed browser NAVIGATION
 # (an OAuth callback whose exchange failed, a revoked share link, a 502
 # from a restart window) is answered with this SPA's own shell plus the
 # `hk-server-error` data island, which hikari's `createErrorReporting`
-# turns into HkErrorLanding. Unpublished family member: git master
-# (Cargo.lock pins the rev), the same shape as the plana pins above.
-plana-error-landing = { git = "https://github.com/celestia-island/plana", branch = "master", version = "^0.10" }
+# turns into HkErrorLanding. crates.io line (Cargo.lock pins the version).
+plana-error-landing = "^0.11"
 # The self-geo facility's configuration store (`/geo/self`'s gate reads
-# `plana_config::deployment`): same git line, the config crate's own schema.
-plana-config = { git = "https://github.com/celestia-island/plana", branch = "master", version = "^0.9" }
+# `plana_config::deployment`): the config crate's own schema, on the same
+# crates.io line as the rest of the family.
+plana-config = "^0.9"
 
 [workspace.lints.rust]
 unsafe_code = "deny"
