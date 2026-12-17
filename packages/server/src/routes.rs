@@ -91,6 +91,11 @@ pub fn router(state: AppState) -> Router {
     // once, when the state is assembled.
     let error_landing = state.error_landing.clone();
     let media_state = state.clone();
+    // The RPC lane is assembled FIRST so its dual-read counters ride the
+    // state `/api/health` reads: the report names the server that answers
+    // `/api/rpc` in THIS router, never a fresh counter nobody feeds.
+    let (rpc, wire_metrics) = rpc::build_server_with_metrics(rpc_state);
+    let state = state.with_wire_metrics(wire_metrics);
     Router::new()
         .route("/api/health", get(api::settings::health))
         .route("/api/mcp/sse", get(crate::mcp::sse))
@@ -144,7 +149,7 @@ pub fn router(state: AppState) -> Router {
         .with_state(state)
         // The RPC lane owns its state (the builder captured it); merge
         // the stateless router it produces after the stateful tree.
-        .merge(rpc::router(rpc_state))
+        .merge(rpc.mount_at("/api/rpc"))
         // Innermost, over the whole tree ABOVE — every handler and the
         // fallback included, so `app()`'s body limit and gzip sit
         // OUTSIDE it. The layer rewrites only a browser navigation that

@@ -35,6 +35,13 @@
 //! Every key in [`KEYS`] has NO environment slot: after this change the old
 //! `I0721_MEDIA_ROOT` / `I0721_STORAGE_BACKEND` / … names are inert. The
 //! compose deployments mount the file and set `I0721_CONFIG` instead.
+//!
+//! The one deliberate exception is `i0721.rpc_wire_mode`: the plana
+//! facility's own switch name `PLANA_RPC_WIRE_MODE` stays a LIVE fallback
+//! below the file (file > env > the default `dual`, resolved in
+//! `config::Config::from_env_with`). An operator moving one instance to
+//! `strict` must not have to learn a second spelling, and the family-wide
+//! name is the one the plana documentation prints.
 
 use std::sync::OnceLock;
 
@@ -54,6 +61,13 @@ pub const KEYS: &[(&str, &str)] = &[
     ("i0721.ipfs_api", "I0721_IPFS_API"),
     ("i0721.s3_bucket", "I0721_S3_BUCKET"),
     ("i0721.log", "I0721_LOG"),
+    // The `/api/rpc` wire dialect (`legacy` / `dual` / `strict`). Unlike
+    // the rows above, the second name is NOT retired: the family-wide switch
+    // stays a live fallback below the file ("Hard cut" above).
+    (
+        crate::config::RPC_WIRE_MODE_KEY,
+        crate::config::RPC_WIRE_MODE_ENV,
+    ),
 ];
 
 /// This module's declarations.
@@ -185,6 +199,7 @@ mod tests {
              storage_backend = \"ipfs\"\n\
              ipfs_api = \"http://kubo:5001\"\n\
              s3_bucket = \"i0721-blobs\"\n\
+             rpc_wire_mode = \"strict\"\n\
              log = \"i0721_server=debug\"\n",
         )
         .expect("write");
@@ -202,6 +217,7 @@ mod tests {
             ("i0721.ipfs_api", "http://kubo:5001"),
             ("i0721.s3_bucket", "i0721-blobs"),
             ("i0721.log", "i0721_server=debug"),
+            (crate::config::RPC_WIRE_MODE_KEY, "strict"),
         ] {
             assert_eq!(
                 store.plain(key).as_deref(),

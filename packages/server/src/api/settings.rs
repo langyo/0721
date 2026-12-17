@@ -7,6 +7,7 @@
 
 use axum::extract::State;
 use axum::response::{IntoResponse, Json};
+use plana_rpc_server::WireMetrics;
 use serde::Serialize;
 
 use i0721_proto::{default_site_config, SiteConfig, CONFIG_SETTING_KEY};
@@ -33,6 +34,28 @@ pub const HEALTH_SETTINGS_KEYS: [&str; 3] = [
     "storage_defaults",
     crate::distribution::DISPATCH_BUCKETS_SETTINGS_KEY,
 ];
+
+/// The `/api/rpc` lane's wire dialect and dual-read counters — the
+/// strict-mode gate (the plana wire migration's W3 observability). An
+/// instance may enter `strict` only after `legacy_frames` has stayed at 0
+/// over the agreed soak window, so the two counters are what an operator
+/// reads BEFORE flipping `i0721.rpc_wire_mode`.
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+#[ts(export, export_to = "../../webui/src/types/")]
+pub struct WireHealth {
+    /// The dialect in effect: `legacy` / `dual` / `strict` — the
+    /// configured value, or `dual` when nothing was configured.
+    pub mode: &'static str,
+    /// Frames that arrived in the legacy shape (no `kind`) on this server
+    /// since it was built. `null` = this state mounted no RPC lane
+    /// (nothing measured — never reported as a zero).
+    #[ts(type = "number | null")]
+    pub legacy_frames: Option<u64>,
+    /// Legacy frames carrying contradictory JSON-RPC members (refused
+    /// instead of being read twice). Same `null` rule as `legacy_frames`.
+    #[ts(type = "number | null")]
+    pub ambiguous_frames: Option<u64>,
+}
 
 /// The health/config view of the settings source.
 #[derive(Debug, Clone, Serialize, ts_rs::TS)]
@@ -61,6 +84,8 @@ pub struct HealthReport {
     /// FAILURE is `unreadable`, never `absent` — the truth, not a
     /// fallback (R-P/HealthReport).
     pub settings: Vec<SettingHealth>,
+    /// The `/api/rpc` wire dialect and its dual-read counters.
+    pub rpc_wire: WireHealth,
 }
 
 /// Read the site configuration: the stored row when present and valid,
@@ -128,6 +153,9 @@ pub async fn health(State(state): State<AppState>) -> axum::response::Response {
     // proxy replaying it would show the WRONG build behind a completed
     // upgrade. The error paths already carry `no-store`; the 200 path was the
     // exception (reviewer-proven: no ETag, no Cache-Control).
+    // The wire counters are a gauge read at answer time off the RPC lane
+    // THIS router serves (bound in `routes::router`).
+    let wire = state.wire_metrics.as_ref().map(WireMetrics::snapshot);
     let mut response = Json(HealthReport {
         status: "ok",
         version: env!("CARGO_PKG_VERSION"),
@@ -135,6 +163,11 @@ pub async fn health(State(state): State<AppState>) -> axum::response::Response {
         config_source,
         buckets: state.registry.health(),
         settings,
+        rpc_wire: WireHealth {
+            mode: crate::config::rpc_wire_mode_spelling(state.config.rpc_wire_mode),
+            legacy_frames: wire.map(|snapshot| snapshot.legacy_frames),
+            ambiguous_frames: wire.map(|snapshot| snapshot.ambiguous_frames),
+        },
     })
     .into_response();
     response.headers_mut().insert(

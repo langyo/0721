@@ -140,6 +140,7 @@ mod tests {
             public_origin: None,
             cookie_secure: "auto".to_owned(),
             storage_backend: Some(backend.to_owned()),
+            rpc_wire_mode: plana::jsonrpc::WireMode::Dual,
         }
     }
 
