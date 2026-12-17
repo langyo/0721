@@ -1658,7 +1658,8 @@ fn legacy_call(id: u64) -> serde_json::Value {
 }
 
 /// `GET /api/health` on the LIVE listener — never a fresh `app(state)`,
-/// which would build its own RPC lane with its own zeroed counters.
+/// which would build its own RPC lane with its own zeroed counters (the
+/// counter-nobody-feeds shape MUT:health-wire-counters reds).
 async fn live_health(addr: &str) -> serde_json::Value {
     reqwest::Client::new()
         .get(format!("http://{addr}/api/health"))
