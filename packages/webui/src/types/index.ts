@@ -46,4 +46,5 @@ export type { UnregisteredObject } from "./UnregisteredObject.ts";
 export type { UploadConfig } from "./UploadConfig.ts";
 export type { UploadConfigStrict } from "./UploadConfigStrict.ts";
 export type { UserDto } from "./UserDto.ts";
+export type { WireHealth } from "./WireHealth.ts";
 export type { WsTicket } from "./WsTicket.ts";

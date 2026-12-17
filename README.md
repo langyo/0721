@@ -285,6 +285,7 @@ required variable or an unparseable value refuses to start):
 | config `i0721.log` | `i0721_server=info,tower_http=warn` | tracing filter |
 | `I0721_SEED_ADMIN_PASSWORD` | `admin` | first-boot admin password (empty user table only) |
 | config `i0721.cookie_secure` | `auto` | session cookie `Secure` flag: `auto` (follow `X-Forwarded-Proto`), `always` (TLS edge that does not forward the scheme) or `never`; anything else refuses to start |
+| config `i0721.rpc_wire_mode` > env `PLANA_RPC_WIRE_MODE` | `dual` | `/api/rpc` wire dialect: `legacy` (answer the old shape only), `dual` (accept both shapes) or `strict` (refuse frames without `kind` with `-32600`); the file wins over the environment, anything else refuses to start. Enter `strict` only after `/api/health`'s `rpc_wire.legacy_frames` has stayed at 0 |
 | `I0721_TRUSTED_PROXIES` | *(empty)* | CIDR list whose `X-Forwarded-For` is honored for login throttling; empty = never trust the header |
 
 The site configuration (the old `Config.toml`) lives in the `settings`

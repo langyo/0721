@@ -26,7 +26,7 @@ use std::sync::Arc;
 use axum::http::{header, HeaderMap, StatusCode, Uri};
 use axum::Router;
 use plana::jsonrpc::JsonRpcError;
-use plana_rpc_server::{RpcRequestCtx, RpcServer};
+use plana_rpc_server::{RpcRequestCtx, RpcServer, WireMetrics};
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -523,6 +523,19 @@ pub fn router(state: AppState) -> Router {
 /// POST fallback through the full axum router (`routes::router` already
 /// mounts it; this is for focused JSON-RPC frame tests).
 pub fn build_server(state: AppState) -> RpcServer {
+    build_server_with_metrics(state).0
+}
+
+/// [`build_server`] together with the dual-read counters of the server it
+/// built (`legacy_frames` — the strict-mode gate — and `ambiguous_frames`).
+/// The handle shares the server's counters, so a `/api/health` mounted from
+/// the same state reads what THIS server counted, never a fresh counter
+/// nobody feeds.
+pub fn build_server_with_metrics(state: AppState) -> (RpcServer, WireMetrics) {
+    // The wire dialect is a start-time decision (file > env > the default
+    // `dual`, resolved by `Config::from_env_with`): the lane takes it from
+    // the config here, at the one place the server is assembled.
+    let wire_mode = state.config.rpc_wire_mode;
     let state_files_list = state.clone();
     let state_files_update = state.clone();
     let state_files_delete = state.clone();
@@ -559,7 +572,8 @@ pub fn build_server(state: AppState) -> RpcServer {
     let state_storage_unregistered_put = state.clone();
     let state_storage_unregistered_list = state.clone();
     let state_storage_unregistered_adopt = state.clone();
-    RpcServer::builder()
+    let server = RpcServer::builder()
+        .wire_mode(wire_mode)
         .auth(move |headers: &HeaderMap, uri: &Uri| {
             let state = state.clone();
             let headers = headers.clone();
@@ -2180,5 +2194,7 @@ pub fn build_server(state: AppState) -> RpcServer {
                 to_value(FileDto::from(record))
             }
         })
-        .build()
+        .build();
+    let metrics = server.wire_metrics();
+    (server, metrics)
 }

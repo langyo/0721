@@ -14,6 +14,7 @@ use axum::Router;
 use i0721_proto::{Role, SiteConfigStrict, UserRecord};
 use i0721_store::{CreateUser, MemoryStore, Store};
 use jiff::Timestamp;
+use plana::jsonrpc::WireMode;
 use sha2::Digest;
 use tower::ServiceExt;
 
@@ -59,6 +60,7 @@ fn base_config() -> Config {
         public_origin: None,
         cookie_secure: "auto".to_owned(),
         storage_backend: None,
+        rpc_wire_mode: WireMode::Dual,
     }
 }
 
@@ -1608,6 +1610,153 @@ async fn ws_cookie_channel_carries_a_real_frame_round_trip() {
         "the user projection never carries the hash"
     );
     ws.close(None).await.ok();
+}
+
+// ── the wire-dialect observability lane (W3 strict-mode gate) ──────────
+
+/// Open a cookie-authenticated socket on the LIVE listener, send one text
+/// frame and return the reply envelope — the harness the round-trip test
+/// above drives, packed for the wire-counter pins below.
+async fn ws_round_trip(addr: &str, token: &str, frame: serde_json::Value) -> serde_json::Value {
+    use futures::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+    use tokio_tungstenite::tungstenite::Message;
+
+    let mut request = format!("ws://{addr}/api/rpc")
+        .into_client_request()
+        .unwrap();
+    request.headers_mut().insert(
+        header::COOKIE,
+        header::HeaderValue::from_str(&format!("i0721-token={token}")).unwrap(),
+    );
+    let (mut ws, response) = tokio_tungstenite::connect_async(request).await.unwrap();
+    assert_eq!(response.status(), 101, "the cookie channel must upgrade");
+    ws.send(Message::Text(frame.to_string().into()))
+        .await
+        .unwrap();
+    let reply = tokio::time::timeout(std::time::Duration::from_secs(5), ws.next())
+        .await
+        .expect("a reply frame within 5s")
+        .expect("the stream stays open")
+        .expect("a text frame");
+    let Message::Text(text) = reply else {
+        panic!("expected a text frame, got {reply:?}");
+    };
+    ws.close(None).await.ok();
+    serde_json::from_str(&text).unwrap()
+}
+
+/// The legacy frame shape: JSON-RPC 2.0 without the `kind` member — what
+/// every pre-wire client sends.
+fn legacy_call(id: u64) -> serde_json::Value {
+    serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "method": "auth.verify",
+        "params": null,
+    })
+}
+
+/// `GET /api/health` on the LIVE listener — never a fresh `app(state)`,
+/// which would build its own RPC lane with its own zeroed counters.
+async fn live_health(addr: &str) -> serde_json::Value {
+    reqwest::Client::new()
+        .get(format!("http://{addr}/api/health"))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .expect("health answers 200")
+        .json()
+        .await
+        .unwrap()
+}
+
+/// MUT:health-wire-counters — `/api/health` carries the RPC lane's
+/// dual-read counters (`legacy_frames`, `ambiguous_frames`) and the
+/// dialect in effect, and the counters ADVANCE on a real legacy frame.
+/// Dropping the `rpc_wire` field from the report turns this red; so does
+/// reading a fresh `WireMetrics::default()` instead of the bound handle —
+/// a counter nobody feeds never moves off zero.
+#[tokio::test]
+async fn health_exposes_the_wire_counters_and_a_legacy_frame_advances_them() {
+    let (state, _) = test_state().await;
+    let token = login(&state, "admin", "admin-password").await;
+    let addr = spawn_listener(state).await;
+
+    // Before any frame: the migration default, both counters at zero.
+    let before = live_health(&addr).await;
+    assert_eq!(before["rpc_wire"]["mode"], "dual", "{before}");
+    assert_eq!(before["rpc_wire"]["legacy_frames"], 0, "{before}");
+    assert_eq!(before["rpc_wire"]["ambiguous_frames"], 0, "{before}");
+
+    // One legacy frame (no `kind`) over a real socket, served in dual.
+    let reply = ws_round_trip(&addr, &token, legacy_call(91)).await;
+    assert_eq!(reply["id"], 91, "dual serves a legacy frame: {reply}");
+    assert_eq!(reply["result"]["username"], "admin", "{reply}");
+
+    let after = live_health(&addr).await;
+    assert_eq!(
+        after["rpc_wire"]["legacy_frames"], 1,
+        "one legacy frame counted: {after}"
+    );
+    assert_eq!(after["rpc_wire"]["ambiguous_frames"], 0, "{after}");
+}
+
+/// The second counter: a legacy frame carrying contradictory members (a
+/// `method` AND a `result`) is refused instead of being read twice, and
+/// health shows it under `ambiguous_frames`.
+#[tokio::test]
+async fn health_counts_an_ambiguous_legacy_frame() {
+    let (state, _) = test_state().await;
+    let token = login(&state, "admin", "admin-password").await;
+    let addr = spawn_listener(state).await;
+
+    let reply = ws_round_trip(
+        &addr,
+        &token,
+        serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 92,
+            "method": "auth.verify",
+            "result": null,
+        }),
+    )
+    .await;
+    assert!(
+        reply.get("error").is_some(),
+        "contradictory members are refused, not answered twice: {reply}"
+    );
+
+    let health = live_health(&addr).await;
+    assert_eq!(health["rpc_wire"]["ambiguous_frames"], 1, "{health}");
+    assert_eq!(
+        health["rpc_wire"]["legacy_frames"], 1,
+        "an ambiguous frame is still a legacy frame: {health}"
+    );
+}
+
+/// The configured dialect reaches the lane. MUT:wire-mode-reaches-lane —
+/// dropping the `.wire_mode(..)` call in `rpc::build_server_with_metrics`
+/// (the lane silently back on the builder default) turns this red: on a
+/// `strict` instance a legacy frame is refused with `-32600` +
+/// `data.reason = "missing_kind"`, and health names the dialect.
+#[tokio::test]
+async fn a_strict_instance_refuses_a_legacy_frame_and_health_names_the_dialect() {
+    let (mut state, _) = test_state().await;
+    let token = login(&state, "admin", "admin-password").await;
+    state.config = Arc::new(Config {
+        rpc_wire_mode: WireMode::Strict,
+        ..base_config()
+    });
+    let addr = spawn_listener(state).await;
+
+    let reply = ws_round_trip(&addr, &token, legacy_call(93)).await;
+    assert_eq!(reply["error"]["code"], -32600, "{reply}");
+    assert_eq!(reply["error"]["data"]["reason"], "missing_kind", "{reply}");
+
+    let health = live_health(&addr).await;
+    assert_eq!(health["rpc_wire"]["mode"], "strict", "{health}");
 }
 
 /// The deferred-ops collection surface is refused BEFORE dispatch, with

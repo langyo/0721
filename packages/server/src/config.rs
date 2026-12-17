@@ -10,6 +10,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 
 use ipnet::IpNet;
+use plana::jsonrpc::WireMode;
 
 /// Default bind address. The port stays unprivileged on purpose: the runtime
 /// image runs as a non-root user, which cannot bind ports below 1024.
@@ -37,6 +38,14 @@ pub const DEFAULT_SEED_ADMIN_PASSWORD: &str = "admin";
 
 /// Default for `I0721_COOKIE_SECURE`.
 pub const DEFAULT_COOKIE_SECURE: &str = "auto";
+
+/// The configuration-file key carrying the `/api/rpc` wire dialect.
+pub const RPC_WIRE_MODE_KEY: &str = "i0721.rpc_wire_mode";
+
+/// The environment fallback for [`RPC_WIRE_MODE_KEY`]: the plana
+/// facility's own switch name, so the family documentation and this crate
+/// cannot drift apart on what the variable is called.
+pub const RPC_WIRE_MODE_ENV: &str = plana_rpc_server::WIRE_MODE_ENV;
 
 /// Why the environment could not be turned into a [`Config`].
 #[derive(Debug, thiserror::Error)]
@@ -78,6 +87,19 @@ pub enum ConfigError {
     /// `I0721_COOKIE_SECURE` is not one of `auto` / `always` / `never`.
     #[error("I0721_COOKIE_SECURE `{value}` is not one of auto, always, never")]
     CookieSecure {
+        /// The raw value.
+        value: String,
+    },
+    /// The `/api/rpc` wire dialect spelling — from the file key
+    /// [`RPC_WIRE_MODE_KEY`] or its environment fallback
+    /// [`RPC_WIRE_MODE_ENV`] — is not one of `legacy` / `dual` /
+    /// `strict`.
+    #[error("{origin} `{value}` is not one of legacy, dual, strict")]
+    WireMode {
+        /// Which source carried the value (the file key or the environment
+        /// name). Not called `source`: thiserror reads that name as the
+        /// error's underlying cause.
+        origin: &'static str,
         /// The raw value.
         value: String,
     },
@@ -126,6 +148,35 @@ fn parse_trusted_proxies(raw: &str) -> Result<Vec<IpNet>, ConfigError> {
     Ok(nets)
 }
 
+/// Resolve the `/api/rpc` wire dialect: file > environment > `dual`.
+///
+/// The spelling belongs to the plana facility — the same `parse_wire_mode`
+/// its own `RpcServerConfig::from_env()` uses — so a configuration file,
+/// an environment variable and the facility can never disagree on what a
+/// name means, and a typo is a start failure rather than a silent `dual`
+/// (the dialect decides which clients the instance refuses).
+fn resolve_rpc_wire_mode(
+    file: Option<(&'static str, String)>,
+    env: Option<(&'static str, String)>,
+) -> Result<WireMode, ConfigError> {
+    match file.or(env) {
+        Some((origin, raw)) => plana_rpc_server::parse_wire_mode(&raw)
+            .map_err(|_| ConfigError::WireMode { origin, value: raw }),
+        None => Ok(WireMode::Dual),
+    }
+}
+
+/// The wire dialect's canonical spelling — the parse spelling, which
+/// `/api/health` reports next to the dual-read counters.
+#[must_use]
+pub fn rpc_wire_mode_spelling(mode: WireMode) -> &'static str {
+    match mode {
+        WireMode::Legacy => "legacy",
+        WireMode::Dual => "dual",
+        WireMode::Strict => "strict",
+    }
+}
+
 /// Environment-driven process configuration.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
@@ -158,6 +209,10 @@ pub struct Config {
     /// The blob backend selection, read ONLY while the bucket migration
     /// is pending (R-U): `None` is the normal state after 0007 applied.
     pub storage_backend: Option<String>,
+    /// The `/api/rpc` wire dialect: the file's `i0721.rpc_wire_mode`, else
+    /// the environment's `PLANA_RPC_WIRE_MODE`, else the migration default
+    /// `dual`. Read once at start; a bad spelling refuses the start.
+    pub rpc_wire_mode: WireMode,
 }
 
 impl Config {
@@ -235,6 +290,10 @@ impl Config {
             }
             None => None,
         };
+        let rpc_wire_mode = resolve_rpc_wire_mode(
+            lookup(RPC_WIRE_MODE_KEY).map(|raw| (RPC_WIRE_MODE_KEY, raw)),
+            lookup(RPC_WIRE_MODE_ENV).map(|raw| (RPC_WIRE_MODE_ENV, raw)),
+        )?;
         Ok(Self {
             database_url,
             listen,
@@ -262,6 +321,7 @@ impl Config {
             trusted_proxies,
             public_origin,
             storage_backend: lookup("I0721_STORAGE_BACKEND"),
+            rpc_wire_mode,
         })
     }
 }
@@ -314,7 +374,8 @@ mod listen_tests {
 
 #[cfg(test)]
 mod from_env_with_tests {
-    use super::Config;
+    use super::{Config, ConfigError, RPC_WIRE_MODE_ENV, RPC_WIRE_MODE_KEY};
+    use plana::jsonrpc::WireMode;
 
     fn lookup<'a>(vars: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
         move |key| {
@@ -329,6 +390,13 @@ mod from_env_with_tests {
             ("I0721_DATABASE_URL", "postgres://x/y"),
             ("JWT_SECRET", "s"),
         ]
+    }
+
+    /// The required roots plus one wire-dialect spelling under `name`.
+    fn with_wire_var(name: &'static str, raw: &'static str) -> Vec<(&'static str, &'static str)> {
+        let mut vars = required();
+        vars.push((name, raw));
+        vars
     }
 
     #[test]
@@ -357,5 +425,93 @@ mod from_env_with_tests {
                 var: "I0721_DATABASE_URL"
             }
         ));
+    }
+
+    /// MUT:wire-default-dual — the unset knob must land on `dual`: never
+    /// `strict` implicitly (that would refuse every legacy client on an
+    /// unconfigured boot) and never `legacy`. Reading a different arm in
+    /// `resolve_rpc_wire_mode` turns this red.
+    #[test]
+    fn rpc_wire_mode_defaults_to_dual() {
+        let config = Config::from_env_with(lookup(&required())).unwrap();
+        assert_eq!(config.rpc_wire_mode, WireMode::Dual);
+    }
+
+    /// MUT:wire-env-map — dropping the environment lookup (a bare default)
+    /// turns this red: the family-wide `PLANA_RPC_WIRE_MODE` must reach the
+    /// config under all three spellings.
+    #[test]
+    fn rpc_wire_mode_maps_the_three_spellings_from_the_env() {
+        for (raw, mode) in [
+            ("legacy", WireMode::Legacy),
+            ("dual", WireMode::Dual),
+            ("strict", WireMode::Strict),
+        ] {
+            let config =
+                Config::from_env_with(lookup(&with_wire_var(RPC_WIRE_MODE_ENV, raw))).unwrap();
+            assert_eq!(config.rpc_wire_mode, mode, "{raw:?}");
+        }
+    }
+
+    /// file > env: the configured file outranks the environment, and the
+    /// file alone configures the dialect. (The file layer itself — the
+    /// installed store answering the declared key — is pinned by
+    /// `deployment::tests::a_file_supplies_the_storage_knobs`.)
+    #[test]
+    fn rpc_wire_mode_file_wins_over_the_env() {
+        let mut vars = with_wire_var(RPC_WIRE_MODE_ENV, "strict");
+        vars.push((RPC_WIRE_MODE_KEY, "legacy"));
+        let config = Config::from_env_with(lookup(&vars)).unwrap();
+        assert_eq!(
+            config.rpc_wire_mode,
+            WireMode::Legacy,
+            "the file outranks the environment"
+        );
+        let config =
+            Config::from_env_with(lookup(&with_wire_var(RPC_WIRE_MODE_KEY, "strict"))).unwrap();
+        assert_eq!(
+            config.rpc_wire_mode,
+            WireMode::Strict,
+            "the file alone configures the dialect"
+        );
+    }
+
+    /// MUT:wire-fail-fast — swallowing the parse error into the default
+    /// turns this red. A typo (`stric`, a capitalized or a padded spelling)
+    /// must refuse the start, naming the source and the raw value: the
+    /// dialect decides which clients the instance refuses, so a silent
+    /// `dual` would hide a misconfigured `strict` cutover behind a
+    /// healthy-looking boot.
+    #[test]
+    fn an_invalid_rpc_wire_mode_fails_fast() {
+        for (name, raw) in [
+            (RPC_WIRE_MODE_KEY, "stric"),
+            (RPC_WIRE_MODE_ENV, "Dual"),
+            (RPC_WIRE_MODE_ENV, "strict "),
+        ] {
+            let err = Config::from_env_with(lookup(&with_wire_var(name, raw))).unwrap_err();
+            assert!(
+                matches!(
+                    &err,
+                    ConfigError::WireMode { origin, value } if *origin == name && *value == raw
+                ),
+                "{name}={raw:?} must be refused with its source and value, got {err:?}"
+            );
+            let text = err.to_string();
+            assert!(
+                text.contains(name) && text.contains(raw),
+                "the message names the source and the value: {text}"
+            );
+        }
+    }
+
+    /// The health spelling is the parse spelling: whatever the plana
+    /// facility accepts round-trips through `rpc_wire_mode_spelling`.
+    #[test]
+    fn rpc_wire_mode_spelling_round_trips_the_parse_spelling() {
+        for raw in ["legacy", "dual", "strict"] {
+            let mode = plana_rpc_server::parse_wire_mode(raw).unwrap();
+            assert_eq!(super::rpc_wire_mode_spelling(mode), raw);
+        }
     }
 }

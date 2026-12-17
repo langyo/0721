@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use i0721_store::Store;
 use plana_error_landing::ErrorLanding;
+use plana_rpc_server::WireMetrics;
 use tokio::sync::Semaphore;
 
 use crate::auth::{JwtSigner, LoginLimiter};
@@ -52,6 +53,14 @@ pub struct AppState {
     /// has no dist to hand over, in which case the layer passes every
     /// response through untouched.
     pub error_landing: Arc<ErrorLanding>,
+    /// The `/api/rpc` lane's dual-read counters, bound by
+    /// `routes::router` when it assembles the lane (see
+    /// `rpc::build_server_with_metrics`): the handle shares the counters of
+    /// the server THIS router serves, so `/api/health` reports what that
+    /// server counted. `None` on a state whose RPC lane was never built —
+    /// health then reports the counters as `null`, never a zero nobody
+    /// measured.
+    pub wire_metrics: Option<WireMetrics>,
 }
 
 impl AppState {
@@ -100,6 +109,15 @@ impl AppState {
             oauth_attempts: Arc::new(LoginAttemptStore::new()),
             mcp_sessions: crate::mcp::McpSessions::new(),
             error_landing,
+            wire_metrics: None,
         }
+    }
+
+    /// Bind the `/api/rpc` lane's dual-read counters (the handle
+    /// `rpc::build_server_with_metrics` handed back).
+    #[must_use]
+    pub fn with_wire_metrics(mut self, metrics: WireMetrics) -> Self {
+        self.wire_metrics = Some(metrics);
+        self
     }
 }
