@@ -1,5 +1,10 @@
 [advisories]
-db-path = "~/.cargo/advisory-db"
+# cargo-deny treats db-path as the PARENT directory and looks for
+# advisory-db-<url-hash>/ inside it. Pointing it at a checkout itself made the
+# tool fail with "failed to get 'FETCH_HEAD' metadata" (observed with cargo-deny
+# 0.20.2 offline) instead of reading a database. advisory-dbs/ is the layout
+# cargo-deny maintains itself.
+db-path = "~/.cargo/advisory-dbs"
 unmaintained = "workspace"
 unsound = "workspace"
 yanked = "warn"
