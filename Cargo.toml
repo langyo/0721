@@ -140,7 +140,7 @@ tokio-tungstenite = "^0.30"
 # (plana 0.11.0 + plana-rpc-server 0.3.0), so both come off crates.io and
 # the lockfile pins the exact versions — the same shape the lacrymira pin
 # above uses. A family member only rides git master while it is unpublished.
-plana-rpc-server = "0.3"
+plana-rpc-server = "^0.3"
 plana = { version = "^0.11", features = ["rpc-server"] }
 
 # The family error landing's server half: a failed browser NAVIGATION
