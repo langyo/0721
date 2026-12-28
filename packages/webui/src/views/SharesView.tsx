@@ -6,7 +6,7 @@ import {
   useToast,
   type HTableColumn,
 } from "@celestia-island/hikari";
-import { Link2, Link2Off } from "lucide-vue-next";
+import { Link2Off } from "lucide-vue-next";
 import { computed, defineComponent, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import * as files from "@/api/files";
@@ -109,7 +109,6 @@ export default defineComponent({
           title={t("common.files.myShares")}
           subtitle={t("common.status.total", { count: shares.value.length })}
           countReadout={false}
-          icon={Link2}
           rows={shares.value}
           columns={columns.value}
           rowKey="token"

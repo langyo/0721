@@ -400,7 +400,6 @@ export default defineComponent({
           title={t("common.buckets.title")}
           subtitle={t("common.status.total", { count: buckets.value.length })}
           countReadout={false}
-          icon={Database}
           rows={buckets.value}
           columns={columns.value}
           rowKey="id"

@@ -258,7 +258,6 @@ export default defineComponent({
           title={t("common.unregistered.title")}
           subtitle={t("common.status.total", { count: page.value?.total ?? 0 })}
           countReadout={false}
-          icon={PackageOpen}
           rows={page.value?.items ?? []}
           columns={columns.value}
           rowKey="key"

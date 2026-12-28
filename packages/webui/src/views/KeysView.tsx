@@ -614,7 +614,6 @@ export default defineComponent({
           title={t("common.keys.title")}
           subtitle={t("common.status.total", { count: keys.value.length })}
           countReadout={false}
-          icon={KeyRound}
           rows={keys.value}
           columns={columns.value}
           rowKey="id"

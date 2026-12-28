@@ -12,7 +12,7 @@ import {
   useToast,
   type HTableColumn,
 } from "@celestia-island/hikari";
-import { Pencil, Plus, Trash2, Unplug } from "lucide-vue-next";
+import { Pencil, Plus, Trash2 } from "lucide-vue-next";
 import { computed, defineComponent, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 
@@ -253,7 +253,6 @@ export default defineComponent({
           title={t("common.providers.title")}
           subtitle={t("common.status.total", { count: rows.value.length })}
           countReadout={false}
-          icon={Unplug}
           rows={rows.value}
           columns={columns.value}
           rowKey="id"
