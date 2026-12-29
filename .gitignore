@@ -26,3 +26,12 @@ deploy/.env
 # celestia-devtools: staged-on-demand shared justfile recipes (celestia-devtools init / just fetch)
 /.just/
 /celestia-devtools.just
+
+# editor / OS junk and backup files
+.DS_Store
+Thumbs.db
+*.bak
+*.orig
+*.rej
+*.swp
+*.log
