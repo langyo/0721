@@ -24,7 +24,14 @@ minimumReleaseAgeExclude:
   #   0.55.548 — published 2026-12-05T18:32Z, the same-day pickup riding the
   #              auth-surface + HkTable `singleLine` / `minWidth` line
   #              (#1773/#1753/#1754). Picked up inside the 24h window.
-  - '@celestia-island/hikari@0.55.548'
+  # Same-day pickup (2026-12-29): the waiting-folder dialog's HkFilePicker
+  # pins its list head under the dialog scrollport (overflow: clip) with an
+  # icon-only layout switch; the release also carries the retired HkPageHeader
+  # leading icon (#2156) and the responsive drag-adjustable content gutters
+  # (#2157) — published as 0.55.639 at 2026-12-28T21:49Z. Exact pin - prune
+  # once the release is >24h old. The 0.55.548 pin above was pruned with this
+  # pickup: the lock no longer resolves it.
+  - '@celestia-island/hikari@0.55.639'
   # The RPC client's own first-party transport dep (release-age would
   # otherwise resolve its previous version after each publish).
   - '@celestia-island/tairitsu-transport'
