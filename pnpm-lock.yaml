@@ -15,7 +15,7 @@ importers:
     dependencies:
       '@celestia-island/hikari':
         specifier: ^0.55
-        version: 0.55.548(@types/three@0.185.4)(pinia@4.1.0(@vue/devtools-api@8.2.1)(typescript@6.0.3)(vue@3.5.46(typescript@6.0.3)))(three@0.185.1)(vue@3.5.46(typescript@6.0.3))
+        version: 0.55.639(@types/three@0.185.4)(pinia@4.1.0(@vue/devtools-api@8.2.1)(typescript@6.0.3)(vue@3.5.46(typescript@6.0.3)))(three@0.185.1)(vue@3.5.46(typescript@6.0.3))
       '@celestia-island/plana-rpc-client':
         specifier: ^0.2
         version: 0.2.0
@@ -264,8 +264,8 @@ packages:
   '@bytecodealliance/preview2-shim@0.31.1':
     resolution: {integrity: sha512-uDVB/IhExDW70TquqVx2l2Q5uwwpH7r5M2ltYccux+0YxXBm4TvqyNHTyYxcoLBsoAar28o7uZSj7GOKVx9uvA==}
 
-  '@celestia-island/hikari@0.55.548':
-    resolution: {integrity: sha512-bhGXNTXF7twuvH92ebhKAZc5d5wex13BOXv/W2VA5TSSk4Sot9i3Lyxw6lrqJl7t6M3HzcmgwGXvKXj6V+qsSw==}
+  '@celestia-island/hikari@0.55.639':
+    resolution: {integrity: sha512-KkIyQQnDa6LNRhc/bmhJ/aUoFmIcOfYEJNuytTuC3tTVXS+VuPvXetzW39AAkJfv1Hs1AsguyUGzhuwB56G3ag==}
     peerDependencies:
       '@types/three': ^0.185
       pinia: ^3
@@ -1626,7 +1626,7 @@ snapshots:
     dependencies:
       '@bytecodealliance/jco-node-fs': 0.3.2
 
-  '@celestia-island/hikari@0.55.548(@types/three@0.185.4)(pinia@4.1.0(@vue/devtools-api@8.2.1)(typescript@6.0.3)(vue@3.5.46(typescript@6.0.3)))(three@0.185.1)(vue@3.5.46(typescript@6.0.3))':
+  '@celestia-island/hikari@0.55.639(@types/three@0.185.4)(pinia@4.1.0(@vue/devtools-api@8.2.1)(typescript@6.0.3)(vue@3.5.46(typescript@6.0.3)))(three@0.185.1)(vue@3.5.46(typescript@6.0.3))':
     dependencies:
       '@bytecodealliance/preview2-shim': 0.31.1
       '@celestia-island/kirino': 0.13.0

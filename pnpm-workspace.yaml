@@ -23,8 +23,19 @@ minimumReleaseAgeExclude:
   # is older than 7 days (a stale pin is a standing hole in the window).
   #   0.55.548 — published 2026-12-05T18:32Z, the same-day pickup riding the
   #              auth-surface + HkTable `singleLine` / `minWidth` line
-  #              (#1773/#1753/#1754). Picked up inside the 24h window.
-  - '@celestia-island/hikari@0.55.548'
+  #              (#1773/#1753/#1754). Picked up inside the 24h window; its pin
+  #              was pruned with the 0.55.639 pickup below (the lock no longer
+  #              resolves it).
+  # Same-day pickup (2026-12-29): follow the upstream tip. 0721's own
+  # consumers here are the responsive drag-adjustable content gutters
+  # (#2157 — AppShell's HkAdminShell passes no contentPadding, so document
+  # pages take the new default) and the retired HkPageHeader leading icon
+  # (#2156 — #90 already dropped every icon use, and 0.55.636 is the first
+  # release without the prop). The release also carries the HkFilePicker
+  # scrollport head pin (#2154) and the image-annotator modal polish (#2155);
+  # published as 0.55.639 at 2026-12-28T21:49Z. Exact pin - prune once the
+  # version is older than 7 days.
+  - '@celestia-island/hikari@0.55.639'
   # The RPC client's own first-party transport dep (release-age would
   # otherwise resolve its previous version after each publish).
   - '@celestia-island/tairitsu-transport'
