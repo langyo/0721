@@ -25,6 +25,7 @@ import type { FileDto } from "@/types";
 import { makeErrorText } from "@/composables/errorText";
 import FileDetailView from "@/components/FileDetailView";
 import { formatSize } from "@/composables/formatSize";
+import DateTimeLocalField from "@/components/DateTimeLocalField";
 
 import "./FilesView.scss";
 
@@ -574,7 +575,10 @@ export default defineComponent({
           <div class="dialog-body">
             <label class="field-label">
               <span>{t("common.files.shareExpires")}</span>
-              <input v-model={shareExpires.value} type="datetime-local" class="native-input" />
+              <DateTimeLocalField
+                modelValue={shareExpires.value}
+                onUpdate:modelValue={(v: string) => (shareExpires.value = v)}
+              />
             </label>
             <label class="switch-row">
               <span>{t("common.files.sharePreview")}</span>
