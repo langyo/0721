@@ -19,6 +19,7 @@ vi.mock("@/api/buckets", () => ({
 }));
 
 import KeysView from "./KeysView";
+import DateTimeLocalField from "@/components/DateTimeLocalField";
 import { HkToast, useToast } from "@celestia-island/hikari";
 import { PAGE_POLL_INTERVAL_MS, provideActionBar, useDataFreshness } from "@celestia-island/hikari";
 import { createAppI18n } from "@/i18n";
@@ -170,6 +171,28 @@ async function fillTestId(id: string, value: string, event = "input") {
   el.value = value;
   el.dispatchEvent(new Event(event));
   await flushPromises();
+}
+
+/// Set the expiry through the two-picker field the way its own halves do
+/// (W577: the `datetime-local` input became `DateTimeLocalField` — an
+/// `HkDatePicker` + `HkTimePicker` pair with no typeable <input>),
+/// by emitting the field's merged `update:modelValue`; then settle.
+async function setExpiryField(wrapper: ReturnType<typeof mountView>, testId: string, value: string) {
+  const field = wrapper
+    .findAllComponents(DateTimeLocalField)
+    .find((c) => c.props("testId") === testId);
+  if (!field) throw new Error(`no DateTimeLocalField with testId=${testId}`);
+  field.vm.$emit("update:modelValue", value);
+  await flushPromises();
+}
+
+/// The expiry field's current merged value (what the two halves show).
+function expiryFieldValue(wrapper: ReturnType<typeof mountView>, testId: string): string {
+  const field = wrapper
+    .findAllComponents(DateTimeLocalField)
+    .find((c) => c.props("testId") === testId);
+  if (!field) throw new Error(`no DateTimeLocalField with testId=${testId}`);
+  return field.props("modelValue") as string;
 }
 
 /// Flip a family switch by clicking its track (HkSwitch's own toggle lane
@@ -405,7 +428,7 @@ describe("KeysView create payload (permissions + expiry)", () => {
     await toggleSwitch("create-op-share");
     await toggleSwitch("create-op-upload");
     const expiry = localFieldValue(48);
-    await fillTestId("key-expiry", expiry, "input");
+    await setExpiryField(wrapper, "key-expiry", expiry);
 
     footerButton("Create").click();
     await flushPromises();
@@ -490,7 +513,7 @@ describe("KeysView create payload (permissions + expiry)", () => {
     await openCreateDialog(wrapper);
     await fillTestId("key-name", "agent");
     await toggleSwitch("create-op-read");
-    await fillTestId("key-expiry", localFieldValue(-2), "input");
+    await setExpiryField(wrapper, "key-expiry", localFieldValue(-2));
 
     expect(footerButton("Create").disabled).toBe(true);
     expect(byTestId("create-expiry-hint").textContent).toBe("Expiry must be in the future");
@@ -661,17 +684,21 @@ describe("KeysView edit flow", () => {
     // MUT:M23
     expect(document.querySelector("[data-testid='plaintext-key']")).toBeNull();
     expect(document.querySelector("[data-testid='copy-once-card']")).toBeNull();
-    const expiryField = byTestId("edit-key-expiry") as HTMLInputElement;
-    expect(expiryField.getAttribute("type")).toBe("datetime-local");
+    // W577: the expiry is hikari's two-picker field (date + time halves,
+    // no native datetime-local input any more) — both halves are rendered
+    // under the field's test id.
+    expect(byTestId("edit-key-expiry-date")).toBeTruthy();
+    expect(byTestId("edit-key-expiry-time")).toBeTruthy();
+    expect(document.querySelector("[data-testid='edit-key-expiry'][type='datetime-local']")).toBeNull();
     // The stored UTC instant, re-read as the user's LOCAL wall clock (the
     // field is timezone-naive) — not the raw ISO string, which would shift
     // the instant by the browser's offset.
-    expect(expiryField.value).toBe(instantAsLocalField(expiresAt));
+    expect(expiryFieldValue(wrapper, "edit-key-expiry")).toBe(instantAsLocalField(expiresAt));
 
     await fillTestId("edit-key-name", "renamed");
     await toggleSwitch("edit-op-upload"); // turn upload OFF
     await toggleSwitch("edit-op-share"); // turn share ON
-    await fillTestId("edit-key-expiry", localFieldValue(72), "input");
+    await setExpiryField(wrapper, "edit-key-expiry", localFieldValue(72));
 
     footerButton("Save").click();
     await flushPromises();
@@ -710,8 +737,8 @@ describe("KeysView edit flow", () => {
     await flushPromises();
 
     await clickTestId("edit-key-k1");
-    expect((byTestId("edit-key-expiry") as HTMLInputElement).value).not.toBe("");
-    await fillTestId("edit-key-expiry", "", "input");
+    expect(expiryFieldValue(wrapper, "edit-key-expiry")).not.toBe("");
+    await setExpiryField(wrapper, "edit-key-expiry", "");
     footerButton("Save").click();
     await flushPromises();
 

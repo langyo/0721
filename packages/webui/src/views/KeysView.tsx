@@ -16,6 +16,8 @@ import {
 import { Copy, KeyRound, Pencil, Trash2 } from "lucide-vue-next";
 import { computed, defineComponent, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
+
+import DateTimeLocalField from "@/components/DateTimeLocalField";
 import * as api from "@/api";
 import type { ApiKeyCreated, ApiKeyPublic, KeyWrite } from "@/api";
 import type { KeyOp } from "@/types";
@@ -590,11 +592,10 @@ export default defineComponent({
           </fieldset>
           <label class="key-expiry-field">
             <span>{t("common.keys.expiryOptional")}</span>
-            <input
-              v-model={formExpiry.value}
-              type="datetime-local"
-              class="key-native-input"
-              data-testid={scope === "create" ? "key-expiry" : "edit-key-expiry"}
+            <DateTimeLocalField
+              modelValue={formExpiry.value}
+              testId={scope === "create" ? "key-expiry" : "edit-key-expiry"}
+              onUpdate:modelValue={(v: string) => (formExpiry.value = v)}
             />
           </label>
           {/* The two refusals the submit's `disabled` state implies are
